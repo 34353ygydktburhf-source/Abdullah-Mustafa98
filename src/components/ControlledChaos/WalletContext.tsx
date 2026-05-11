@@ -13,6 +13,8 @@ export interface GiftCode {
   code: string;
   amount: number;
   isActive: boolean;
+  maxUses?: number;
+  currentUses?: number;
 }
 
 export interface GemPackage {
@@ -36,7 +38,7 @@ interface WalletContextType {
   addGems: (amount: number, description: string) => void;
   spendGems: (amount: number, description: string) => boolean;
   redeemGiftCode: (code: string) => boolean;
-  createGiftCode: (code: string, amount: number) => void;
+  createGiftCode: (code: string, amount: number, maxUses?: number) => void;
   deleteGiftCode: (code: string) => void;
   executeReferralReward: () => void;
   addGemPackage: (pkg: GemPackage) => void;
@@ -123,15 +125,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const redeemGiftCode = (code: string) => {
     const foundCode = giftCodes.find(c => c.code === code && c.isActive);
     if (foundCode) {
+      const maxUses = foundCode.maxUses || 1;
+      const currentUses = (foundCode.currentUses || 0) + 1;
+      
       addGems(foundCode.amount, `هديّة الكود: ${code}`);
-      setGiftCodes(prev => prev.filter(c => c.code !== code)); // one-time use for simplicity
+      
+      if (currentUses >= maxUses) {
+        setGiftCodes(prev => prev.filter(c => c.code !== code)); 
+      } else {
+        setGiftCodes(prev => prev.map(c => c.code === code ? { ...c, currentUses } : c));
+      }
       return true;
     }
     return false;
   };
 
-  const createGiftCode = (code: string, amount: number) => {
-    const newCode: GiftCode = { code, amount, isActive: true };
+  const createGiftCode = (code: string, amount: number, maxUses: number = 1) => {
+    const newCode: GiftCode = { code, amount, isActive: true, maxUses, currentUses: 0 };
     setGiftCodes(prev => [...prev, newCode]);
   };
 

@@ -16,9 +16,11 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ onClose }) => {
   const [progress, setProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   
   const progressTimer = useRef<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const lastTap = useRef<number>(0);
   
   const currentStatus = statuses[currentIndex];
 
@@ -28,10 +30,10 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ onClose }) => {
 
   // Handle auto-advance
   useEffect(() => {
-    if (isPaused || !currentStatus) return;
+    if (isPaused || !currentStatus || isLoading) return;
 
-    const duration = currentStatus.type === "video" ? 30000 : 5000; // Default 30s for video if not loaded
-    const speed = 100; // Update every 100ms
+    const duration = currentStatus.type === "video" ? (videoRef.current?.duration ? videoRef.current.duration * 1000 : 60000) : 5000;
+    const speed = 50; // Update faster for smoother bar
     const increment = (speed / duration) * 100;
 
     progressTimer.current = window.setInterval(() => {
@@ -47,12 +49,13 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ onClose }) => {
     return () => {
       if (progressTimer.current) clearInterval(progressTimer.current);
     };
-  }, [currentIndex, isPaused, currentStatus]);
+  }, [currentIndex, isPaused, currentStatus, isLoading]);
 
   const handleNext = () => {
     if (currentIndex < statuses.length - 1) {
-      setCurrentIndex(currentIndex + 1);
+      setIsLoading(true);
       setProgress(0);
+      setCurrentIndex(prev => prev + 1);
     } else {
       onClose();
     }
@@ -60,11 +63,31 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ onClose }) => {
 
   const handlePrev = () => {
     if (currentIndex > 0) {
-      setCurrentIndex(currentIndex - 1);
+      setIsLoading(true);
       setProgress(0);
+      setCurrentIndex(prev => prev - 1);
     }
   };
 
+  const handleInteraction = (side: 'left' | 'right') => {
+    const now = Date.now();
+    const DOUBLE_TAP_TIMEOUT = 300;
+
+    if (now - lastTap.current < DOUBLE_TAP_TIMEOUT) {
+      // Double Tap detected
+      setIsPaused(prev => !prev);
+      lastTap.current = 0; // Reset to prevent triple tap
+    } else {
+      // Possible single tap
+      lastTap.current = now;
+      setTimeout(() => {
+        if (lastTap.current === now) {
+          if (side === 'left') handlePrev();
+          else handleNext();
+        }
+      }, DOUBLE_TAP_TIMEOUT);
+    }
+  };
   if (!currentStatus) return null;
 
   return (
@@ -107,15 +130,23 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ onClose }) => {
           <div className="flex items-center gap-2">
             {currentStatus.type === "video" && (
               <button 
-                onClick={(e) => { e.stopPropagation(); setIsMuted(!isMuted); }} 
-                className="w-10 h-10 flex items-center justify-center bg-black/20 backdrop-blur-md rounded-full border border-white/10 hover:bg-white/20 transition-all"
+                onClick={(e) => { 
+                  e.preventDefault();
+                  e.stopPropagation(); 
+                  setIsMuted(!isMuted); 
+                }} 
+                className="w-10 h-10 flex items-center justify-center bg-black/40 backdrop-blur-md rounded-full border border-white/20 hover:bg-white/20 transition-all active:scale-90"
               >
                 {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
             )}
             <button 
-              onClick={(e) => { e.stopPropagation(); onClose(); }} 
-              className="w-10 h-10 flex items-center justify-center bg-black/20 backdrop-blur-md rounded-full border border-white/10 hover:bg-red-500/80 transition-all"
+              onClick={(e) => { 
+                e.preventDefault();
+                e.stopPropagation(); 
+                onClose(); 
+              }} 
+              className="w-10 h-10 flex items-center justify-center bg-black/40 backdrop-blur-md rounded-full border border-white/20 hover:bg-red-500/80 transition-all active:scale-90"
             >
               <X className="w-5 h-5" />
             </button>
@@ -127,11 +158,8 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ onClose }) => {
           {currentStatus.type === "image" ? (
             <img 
               src={currentStatus.url} 
-              className="w-full h-full object-contain relative z-10 transition-transform duration-500 group-active/viewer:scale-[0.98]"
-              onMouseDown={() => setIsPaused(true)}
-              onMouseUp={() => setIsPaused(false)}
-              onTouchStart={() => setIsPaused(true)}
-              onTouchEnd={() => setIsPaused(false)}
+              className={`w-full h-full object-contain relative z-10 transition-all duration-300 ${isLoading ? 'opacity-0 scale-98' : 'opacity-100 scale-100'}`}
+              onLoad={() => setIsLoading(false)}
             />
           ) : (
             <video 
@@ -140,8 +168,9 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ onClose }) => {
               autoPlay
               muted={isMuted}
               playsInline
+              onCanPlay={() => setIsLoading(false)}
               onEnded={handleNext}
-              className="w-full h-full object-contain relative z-10"
+              className={`w-full h-full object-contain relative z-10 transition-opacity duration-300 ${isLoading ? 'opacity-0' : 'opacity-100'}`}
             />
           )}
 
@@ -151,9 +180,22 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ onClose }) => {
             style={{ backgroundImage: `url(${currentStatus.url})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
           />
 
-          {/* Universal Interaction HUD */}
-          <div className="absolute inset-y-0 left-0 w-1/4 z-[110] cursor-w-resize" onClick={(e) => { e.stopPropagation(); handlePrev(); }} />
-          <div className="absolute inset-y-0 right-0 w-1/4 z-[110] cursor-e-resize" onClick={(e) => { e.stopPropagation(); handleNext(); }} />
+          {/* Gesture Navigation HUD - Single Tap to Move, Double Tap to Pause */}
+          <div 
+            className="absolute inset-y-0 left-0 w-[40%] z-[110] cursor-w-resize" 
+            onClick={(e) => { e.stopPropagation(); handleInteraction('left'); }}
+          />
+          <div 
+            className="absolute inset-y-0 right-0 w-[60%] z-[110] cursor-e-resize" 
+            onClick={(e) => { e.stopPropagation(); handleInteraction('right'); }}
+          />
+
+          {/* Loading Spinner */}
+          {isLoading && (
+            <div className="absolute inset-0 z-[140] flex items-center justify-center bg-black/20">
+               <div className="w-12 h-12 border-4 border-[var(--c-lime)] border-t-transparent rounded-full animate-spin shadow-[0_0_15px_var(--c-lime)]" />
+            </div>
+          )}
           
           {/* Pause HUD */}
           {isPaused && (
@@ -196,17 +238,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ onClose }) => {
         )}
       </div>
 
-      {/* Modern Desktop Navigation Helpers */}
-      <div className="hidden lg:flex fixed left-12 top-1/2 -translate-y-1/2 flex-col gap-6">
-         <button onClick={handlePrev} disabled={currentIndex === 0} className="w-16 h-16 bg-white/5 border border-white/10 rounded-full flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 transition-all disabled:opacity-5">
-            <ChevronLeft className="w-10 h-10" />
-         </button>
-      </div>
-      <div className="hidden lg:flex fixed right-12 top-1/2 -translate-y-1/2 flex-col gap-6">
-         <button onClick={handleNext} className="w-16 h-16 bg-white/5 border border-white/10 rounded-full flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 transition-all">
-            <ChevronRight className="w-10 h-10" />
-         </button>
-      </div>
     </div>
   );
 };

@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Gamepad2, ShieldCheck, Zap, Headphones, Star, X, Send, Info, CreditCard, Clock, CheckCircle, Plus, Minus, Languages, Loader2, ChevronUp, ChevronDown, HelpCircle, ImagePlus, LogIn, Flame, Trophy, Sparkles } from "lucide-react";
+import { ArrowLeft, Gamepad2, ShieldCheck, Zap, Headphones, Star, X, Send, Info, CreditCard, Clock, CheckCircle, Plus, Minus, Languages, Loader2, ChevronUp, ChevronDown, HelpCircle, ImagePlus, LogIn, Flame, Trophy, Sparkles, Crown, Image as ImageIcon } from "lucide-react";
 import { useGames } from "@/components/ControlledChaos/GamesContext";
 import { useSettings } from "@/components/ControlledChaos/SettingsContext";
-import { useCoupons } from "@/components/ControlledChaos/CouponContext";
+
 import { GlobalStyles } from "@/components/ControlledChaos/GlobalStyles";
 import { BrutalButton } from "@/components/ControlledChaos/BrutalButton";
 import { useLang } from "@/components/ControlledChaos/LangContext";
@@ -14,6 +14,10 @@ import { useWallet } from "@/components/ControlledChaos/WalletContext";
 import { useMonthlyStore } from "@/components/ControlledChaos/MonthlyStoreContext";
 import { GemIcon } from "@/components/ControlledChaos/GemIcon";
 import { formatGems } from "@/lib/utils";
+import { UserOrderChatModal } from "@/components/ControlledChaos/UserOrderChatModal";
+import { MessageSquare, Tag, Menu } from "lucide-react";
+import { NavDropdown } from "@/components/ControlledChaos/NavDropdown";
+import { useCoupons, Coupon } from "@/components/ControlledChaos/CouponContext";
 
 const PKG_IMAGES = [
   "https://images.unsplash.com/photo-1621761191319-c6fb62004040?w=400&q=80", 
@@ -33,7 +37,7 @@ const DEFAULT_FIELD_CONFIG = {
   deliveryTime: "10 - 30 دقيقة",
 };
 
-function slugify(name: string) {
+export function slugify(name: string) {
   if (!name) return "";
   return name
     .toLowerCase()
@@ -46,15 +50,18 @@ export default function GameDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const { games } = useGames();
   const { settings } = useSettings();
-  const { coupons } = useCoupons();
-  
+
   // Find by slugified name OR by direct ID (fallback)
   const game = games.find((g) => slugify(g.name) === slug || g.id === slug);
   const { savedAccounts, isLoggedIn, userData, openLogin } = useLogin();
-  const { addOrder } = useOrders();
+  const { addOrder, addChatMessage } = useOrders();
   const { balance, spendGems } = useWallet();
-  const { status: monthlyStatus, discount: monthlyDiscount } = useMonthlyStore();
-  const isMonthlyActive = monthlyStatus === 'confirmed';
+  const { status: monthlyStatus, discount: monthlyDiscount, activeGames: monthlyActiveGames, selectedGameId: monthlySelectedGameId } = useMonthlyStore();
+  // Only apply monthly discount to the specific game the user selected
+  const isMonthlyActive = monthlyStatus === 'confirmed' && (
+    monthlySelectedGameId === game?.id ||
+    monthlySelectedGameId === slugify(game?.name || '')
+  );
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedPkg, setSelectedPkg] = useState<any | null>(null);
@@ -64,9 +71,7 @@ export default function GameDetailPage() {
   const { lang, toggleLang, t } = useLang();
   const [paymentMethod, setPaymentMethod] = useState(settings.paymentAccounts[0]?.id || "other");
   const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const [promoCode, setPromoCode] = useState("");
-  const [discount, setDiscount] = useState(0);
-  const [promoError, setPromoError] = useState("");
+
   const [quantity, setQuantity] = useState(1);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const [senderValue, setSenderValue] = useState("");
@@ -82,6 +87,7 @@ export default function GameDetailPage() {
   const [checkoutStep, setCheckoutStep] = useState(1);
   const [transferProof, setTransferProof] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [chatOrderId, setChatOrderId] = useState<string | null>(null);
 
   const [isOtherModalOpen, setIsOtherModalOpen] = useState(false);
   const [otherCountry, setOtherCountry] = useState("");
@@ -92,6 +98,10 @@ export default function GameDetailPage() {
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { validateCoupon } = useCoupons();
+  const [couponCodeInput, setCouponCodeInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [couponError, setCouponError] = useState("");
 
   if (!game) {
     return (
@@ -114,9 +124,10 @@ export default function GameDetailPage() {
   const fieldConfig = game.fieldConfig || DEFAULT_FIELD_CONFIG;
   const packages = game.packages || [];
 
+
   const formatPrice = (price: string | number) => {
-    const num = typeof price === 'number' ? price : (parseInt(price.replace(/\D/g, ""), 10) || 0);
-    if (settings.currencySuffix) {
+    const num = typeof price === 'number' ? price : (parseInt(String(price).replace(/\D/g, ""), 10) || 0);
+    if (lang === 'ar') {
       return `${num} ${settings.currencySymbol || "ج.م"}`;
     }
     return `${settings.currencySymbol || "ج.م"}${num}`;
@@ -161,28 +172,38 @@ export default function GameDetailPage() {
     setSelectedPkg(pkg);
     setFormData({});
     setPlayerName("");
-    setPromoCode("");
     setQuantity(1);
-    setDiscount(0);
-    setPromoError("");
     setCheckoutStep(1);
     setTransferProof(null);
     setIsVerifying(false);
     setSenderValue("");
+    setSenderValue("");
+    setCouponCodeInput("");
+    setAppliedCoupon(null);
+    setCouponError("");
     setModalOpen(true);
   };
 
-  const handleApplyPromo = () => {
-    const code = promoCode.trim().toUpperCase();
-    const found = coupons.find(c => c.code.toUpperCase() === code && c.isActive);
-    if (found) {
-      setDiscount(found.discountPercent);
-      setPromoError("");
+  const handleApplyCoupon = () => {
+    setCouponError("");
+    const coupon = validateCoupon(couponCodeInput);
+    if (coupon) {
+      setAppliedCoupon(coupon);
+      setCouponCodeInput("");
     } else {
-      setDiscount(0);
-      setPromoError(lang === "ar" ? "كود الخصم غير صالح" : "Invalid promo code");
+      setCouponError(t("Invalid or expired coupon", "كود غير صحيح أو منتهي الصلاحية"));
     }
   };
+
+  const calculateFinalPrice = (basePrice: number) => {
+    if (!appliedCoupon) return basePrice;
+    if (appliedCoupon.type === "percentage") {
+      return Math.round(basePrice * (1 - appliedCoupon.discount / 100));
+    } else {
+      return Math.max(0, basePrice - appliedCoupon.discount);
+    }
+  };
+
 
   const handleProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -208,7 +229,7 @@ export default function GameDetailPage() {
     
     const baseUnitPrice = selectedPkg.discountedPrice !== undefined ? selectedPkg.discountedPrice : (typeof selectedPkg.price === 'number' ? selectedPkg.price : (parseInt(selectedPkg.price.replace(/\D/g, ""), 10) || 0));
     const totalBasePrice = baseUnitPrice * quantity;
-    const finalPrice = discount > 0 ? Math.round(totalBasePrice * (1 - discount)) : totalBasePrice;
+    const finalPrice = calculateFinalPrice(totalBasePrice);
 
     const orderId = addOrder({
       userId: userData.name,
@@ -223,7 +244,10 @@ export default function GameDetailPage() {
       fields: formData,
       paymentMethod: paymentMethod === "other" ? `${otherMethod} (${otherCountry})` : (settings.paymentAccounts.find(a => a.id === paymentMethod)?.name || paymentMethod),
       senderInfo: senderValue,
-      screenshot: transferProof
+      screenshot: transferProof,
+      type: 'standard',
+      couponCode: appliedCoupon?.code,
+      couponDiscount: appliedCoupon ? (totalBasePrice - finalPrice) : undefined
     });
 
     // Verification animation delay
@@ -234,14 +258,69 @@ export default function GameDetailPage() {
     }, 3000);
   };
 
+  const submitServiceOrder = () => {
+    if (!selectedPkg || !isLoggedIn || !userData) return;
+    
+    setIsVerifying(true);
+    
+    const baseUnitPrice = selectedPkg.discountedPrice !== undefined ? selectedPkg.discountedPrice : (typeof selectedPkg.price === 'number' ? selectedPkg.price : (parseInt(selectedPkg.price.replace(/\D/g, ""), 10) || 0));
+    const totalBasePrice = baseUnitPrice * quantity;
+    const finalPrice = calculateFinalPrice(totalBasePrice);
+
+    const orderId = addOrder({
+      userId: userData.id || userData.name,
+      userName: userData.name,
+      userContact: userData.contact,
+      gameId: game.name,
+      gameName: game.name,
+      packageName: selectedPkg.name,
+      packagePrice: baseUnitPrice,
+      quantity: quantity,
+      totalPrice: finalPrice,
+      fields: formData,
+      paymentMethod: "Service Inquiry (Chat)",
+      senderInfo: "N/A",
+      screenshot: transferProof || undefined,
+      type: 'service',
+      couponCode: appliedCoupon?.code,
+      couponDiscount: appliedCoupon ? (totalBasePrice - finalPrice) : undefined
+    });
+
+    // Automatically add initial messages to the chat
+    setTimeout(() => {
+      // 1. Initial System/User info
+      let infoText = `Order Details:\n`;
+      Object.entries(formData).forEach(([k, v]) => {
+        infoText += `- ${k}: ${v}\n`;
+      });
+      addChatMessage(orderId, 'user', infoText);
+
+      // 2. Admin Welcome / Automated Questions
+      const welcomeText = lang === 'ar' 
+        ? `مرحباً ${userData.name}! لقد استلمنا طلبك لخدمة ${game.nameAr || game.name}. يرجى الانتظار قليلاً وسيقوم أحد مسؤولينا بالتواصل معك هنا. هل لديك أي تفاصيل إضافية تود تزويدنا بها؟`
+        : `Hello ${userData.name}! We've received your request for ${game.name}. An admin will join the chat shortly. Do you have any additional details to provide?`;
+      
+      addChatMessage(orderId, 'admin', welcomeText);
+    }, 500);
+
+    // Verification animation delay
+    setTimeout(() => {
+      setIsVerifying(false);
+      setCheckoutStep(4);
+      setOrderCheck(prev => ({ ...prev, orderId }));
+    }, 2000);
+  };
+
   const submitGemOrder = () => {
     if (!selectedPkg || !isLoggedIn || !userData) return;
     
     const baseUnitPrice = selectedPkg.discountedPrice !== undefined ? selectedPkg.discountedPrice : (typeof selectedPkg.price === 'number' ? selectedPkg.price : (parseInt(selectedPkg.price.replace(/\D/g, ""), 10) || 0));
     const totalBasePrice = baseUnitPrice * quantity;
+    const finalPrice = calculateFinalPrice(totalBasePrice);
+    
     // Calculation: 50 Gems = 45 EGP -> 1 Gem = 0.9 EGP
     // Price in Gems = Price in EGP / 0.9
-    const finalPriceInGems = Math.ceil(totalBasePrice / 0.9); 
+    const finalPriceInGems = Math.ceil(finalPrice / 0.9); 
     
     if (spendGems(finalPriceInGems, `Purchase ${selectedPkg.name} for ${game.name}`)) {
       setIsVerifying(true);
@@ -258,7 +337,10 @@ export default function GameDetailPage() {
         fields: formData,
         paymentMethod: "Gems Wallet",
         senderInfo: "N/A",
-        screenshot: "SYSTEM_GEM_PAYMENT"
+        screenshot: "SYSTEM_GEM_PAYMENT",
+        type: 'standard',
+        couponCode: appliedCoupon?.code,
+        couponDiscount: appliedCoupon ? (totalBasePrice - finalPrice) : undefined
       });
 
       // Show processing state for a moment then success
@@ -279,44 +361,36 @@ export default function GameDetailPage() {
   const isFormValid = 
     isLoggedIn && 
     agreedToTerms && 
-    fieldConfig.fields.filter((f) => f.required).every((f) => formData[f.key]?.trim());
+    (selectedPkg?.isSpecial || fieldConfig.fields.filter((f) => f.required).every((f) => formData[f.key]?.trim()));
 
   return (
     <>
       <GlobalStyles />
       <div className="min-h-screen" style={{ backgroundColor: "var(--c-bg)", color: "var(--c-ink)" }}>
         {/* Header */}
-        <div className="border-b-4 border-[var(--c-ink)] px-6 py-6 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link to="/games" className="flex items-center gap-2 text-sm font-bold uppercase hover:text-[var(--c-orange)] transition-colors">
-              <ArrowLeft className="w-5 h-5" /> {t("Back", "رجوع")}
+        <div className="border-b-4 border-[var(--c-ink)] px-4 py-3 md:px-8 md:py-5 flex items-center justify-between">
+          <div className="flex items-center gap-2 md:gap-4">
+            <NavDropdown />
+            <Link to="/games" className="flex items-center gap-1.5 text-sm font-bold uppercase hover:text-[var(--c-orange)] transition-colors">
+              <ArrowLeft className="w-4 h-4" /> {t("Back", "رجوع")}
             </Link>
-            {isLoggedIn && (
-              <Link 
-                to="/buy-gems" 
-                className="md:hidden flex flex-row items-center gap-1 border-2 px-1.5 py-1 transition-all text-xs font-black cursor-pointer bg-[#b084ff] text-black border-black shadow-[2px_2px_0px_#000]"
-              >
-                 <span>{formatGems(balance)}</span>
-                 <GemIcon size={14} />
-              </Link>
-            )}
-            <div className="hidden md:flex items-center gap-2" dir="ltr">
-              <Gamepad2 className="w-6 h-6 text-[var(--c-lime)]" />
-              <span className="text-2xl font-black uppercase">AL LORD STORE</span>
+            <div className="hidden md:flex items-center gap-2 ml-2" dir="ltr">
+              <Gamepad2 className="w-5 h-5 text-[var(--c-lime)]" />
+              <span className="text-lg font-black uppercase">AL LORD STORE</span>
             </div>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <button onClick={toggleLang} className="flex items-center gap-1 hover:text-[var(--c-lime)] transition-colors cursor-pointer text-sm font-bold uppercase">
               <Languages className="w-4 h-4" />
               {lang === "en" ? "عربي" : "EN"}
             </button>
             {isLoggedIn && (
-              <Link 
-                to="/buy-gems" 
-                className="hidden md:flex flex-row items-center gap-2 border-2 px-2.5 py-1 transition-all text-sm font-black hover:-translate-y-0.5 cursor-pointer bg-[#b084ff] text-black border-black shadow-[2px_2px_0px_#000] hover:shadow-[4px_4px_0px_#000]"
+              <Link
+                to="/buy-gems"
+                className="flex flex-row items-center gap-1.5 border-2 px-2 py-1 transition-all text-xs font-black hover:-translate-y-0.5 cursor-pointer bg-[#b084ff] text-black border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000]"
               >
                  <span>{formatGems(balance)}</span>
-                 <GemIcon size={16} />
+                 <GemIcon size={13} />
               </Link>
             )}
           </div>
@@ -326,34 +400,48 @@ export default function GameDetailPage() {
         <div className="relative bg-[var(--c-ink)] text-white overflow-hidden border-b-4 border-[var(--c-ink)]">
           <div className="absolute inset-0 opacity-20 bg-cover bg-center mix-blend-luminosity blur-sm" style={{ backgroundImage: `url(${game.image})` }} />
           <div className="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-black/90 to-black/40" />
-          <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center p-6 md:p-10 gap-4 md:gap-6">
-            <img src={game.image} alt={game.name} className="w-20 h-20 md:w-32 md:h-32 rounded-xl md:rounded-2xl object-cover shrink-0" />
-            <div className="flex-1">
-              <div className="flex items-center gap-3 flex-wrap mb-1">
-                <h1 className="text-3xl md:text-5xl font-black uppercase text-white">{game.name}</h1>
-                {game.badge && game.badge.text && (
-                  <div className={`${game.badge.color || 'bg-red-500'} text-white px-2 py-1 md:px-3 md:py-1 border-2 border-white shadow-[2px_2px_0px_#000] rotate-2 flex items-center gap-1 animate-pulse`}>
-                    {game.badge.icon === 'Flame' && <Flame className="w-3 h-3 md:w-4 md:h-4" />}
-                    {game.badge.icon === 'Star' && <Star className="w-3 h-3 md:w-4 md:h-4 fill-current" />}
-                    {game.badge.icon === 'Trophy' && <Trophy className="w-3 h-3 md:w-4 md:h-4" />}
-                    {game.badge.icon === 'Sparkles' && <Sparkles className="w-3 h-3 md:w-4 md:h-4" />}
-                    <span className="font-black uppercase text-[10px] md:text-sm">{game.badge.text}</span>
-                  </div>
-                )}
+            <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center p-6 md:p-10 gap-4 md:gap-6">
+              <img src={game.image} alt={game.name} className="w-24 h-24 md:w-40 md:h-40 rounded-xl md:rounded-2xl object-cover shadow-2xl shrink-0" />
+              <div className="flex-1">
+                <div className="flex items-center gap-3 flex-wrap mb-2">
+                  <h1 className="text-4xl md:text-6xl font-black uppercase text-white tracking-tighter drop-shadow-md">{game.name}</h1>
+                  {game.badge && game.badge.text && (
+                    <div className={`${game.badge.color || 'bg-red-500'} text-white px-2 py-1 md:px-4 md:py-1.5 border-4 border-white shadow-[4px_4px_0px_#000] rotate-2 flex items-center gap-2 animate-pulse rounded-sm`}>
+                      {game.badge.icon === 'Flame' && <Flame className="w-3 h-3 md:w-5 md:h-5" />}
+                      {game.badge.icon === 'Star' && <Star className="w-3 h-3 md:w-5 md:h-5 fill-current" />}
+                      {game.badge.icon === 'Trophy' && <Trophy className="w-3 h-3 md:w-5 md:h-5" />}
+                      {game.badge.icon === 'Sparkles' && <Sparkles className="w-3 h-3 md:w-5 md:h-5" />}
+                      {game.badge.icon === 'ShieldCheck' && <ShieldCheck className="w-3 h-3 md:w-5 md:h-5" />}
+                      <span className="font-black uppercase text-[10px] md:text-base tracking-widest">{game.badge.text}</span>
+                    </div>
+                  )}
+                </div>
+                <p className="text-sm md:text-xl text-white/80 max-w-3xl font-bold leading-tight">{t(game.desc, game.descAr || game.desc)}</p>
               </div>
-              <p className="text-xs md:text-base text-white/70 max-w-2xl line-clamp-2">{t(game.desc, game.descAr || game.desc)}</p>
-            </div>
-          </div>
+           </div>
         </div>
 
         {/* Packages */}
-        <div className="max-w-7xl mx-auto px-6 py-12">
-          <div className="flex flex-col md:flex-row md:items-end gap-6 mb-10">
+        <div className={`max-w-7xl mx-auto px-6 py-12 relative ${
+          game.section === 'social' ? 'bg-[radial-gradient(#b084ff_1px,transparent_1px)] [background-size:20px_20px]' : 
+          game.section === 'subscriptions' ? 'bg-gradient-to-br from-transparent to-[var(--c-lime)]/5' : 
+          game.section === 'special' ? 'border-x-8 border-black shadow-[20px_0px_0px_#000]' : ''
+        }`}>
+          <div className="flex flex-col md:flex-row md:items-end gap-6 mb-10 relative z-10">
             <div className="flex-1">
               <h2 className="text-4xl md:text-6xl font-black uppercase mb-2">
-                <span className="font-marker text-[var(--c-orange)]">{t("PACKAGES", "الحزم")}</span> {t("AVAILABLE", "المتاحة")}
+                <span className={`font-marker ${
+                  game.section === 'social' ? 'text-[#b084ff]' : 
+                  game.section === 'subscriptions' ? 'text-[var(--c-lime)]' : 
+                  game.section === 'special' ? 'text-red-600' : 'text-[var(--c-orange)]'
+                }`}>{t("PACKAGES", "الحزم")}</span> {t("AVAILABLE", "المتاحة")}
               </h2>
-              <p className="text-sm font-bold uppercase tracking-widest opacity-50">{t("CHOOSE THE RIGHT PACKAGE AND TOP UP NOW", "اختر الحزمة المناسبة واشحن الآن")}</p>
+              <p className="text-sm font-bold uppercase tracking-widest opacity-50">
+                {game.section === 'social' ? t("BOOST YOUR SOCIAL PRESENCE", "عزز تواجدك الاجتماعي الآن") : 
+                 game.section === 'subscriptions' ? t("PREMIUM ENTERTAINMENT AWAITS", "ترفيه بريميوم في انتظارك") :
+                 game.section === 'special' ? t("ELITE CUSTOM SERVICES", "خدمات خاصة حصرية لك") :
+                 t("CHOOSE THE RIGHT PACKAGE AND TOP UP NOW", "اختر الحزمة المناسبة واشحن الآن")}
+              </p>
             </div>
             
             {game.tutorialVideoUrl && (
@@ -397,8 +485,167 @@ export default function GameDetailPage() {
               </BrutalButton>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-6">
-              {packages.map((pkg: any, i: number) => {
+            <div className="space-y-16">
+              {Object.entries(packages.reduce((acc: any, pkg: any) => {
+                let section = pkg.gameSection || "Standard Packages";
+                // Normalize Exclusive sections to one key
+                if (section === 'EXCLUSIVE' || section === 'Exclusive Packages' || section === 'العروض الحصرية') {
+                  section = 'EXCLUSIVE_NORMALIZED';
+                }
+                if(!acc[section]) acc[section] = [];
+                acc[section].push(pkg);
+                return acc;
+              }, {})).map(([sectionName, sectionPackages]: [string, any]) => (
+                 <div key={sectionName} className="animate-in slide-in-from-bottom-4 duration-500">
+                    {sectionName === 'EXCLUSIVE_NORMALIZED' || sectionName === 'Exclusive Packages' || sectionName === 'العروض الحصرية' ? (
+                      <div className="mb-10 text-center md:text-left rtl:md:text-right">
+                         <h3 className="text-4xl md:text-6xl font-black uppercase mb-2 tracking-tighter">
+                            {lang === 'ar' ? (
+                               <>باقات <span className="text-[var(--c-lime)]">حصرية</span></>
+                            ) : (
+                               <>Exclusive <span className="text-[var(--c-lime)]">Packages</span></>
+                            )}
+                         </h3>
+                         <p className="text-sm md:text-lg font-bold opacity-50 uppercase tracking-widest max-w-2xl">
+                            {t("Premium subscriptions and exclusive special cards", "اشتراكات بريميوم وبطاقات خاصة حصرية")}
+                         </p>
+                      </div>
+                    ) : (
+                       <h3 className={`text-2xl md:text-3xl font-black uppercase mb-6 ${lang === 'ar' ? 'border-r-8 pr-4' : 'border-l-8 pl-4'} border-black`}>
+                         {sectionName === 'Standard Packages' ? t("Standard Packages", "باقات قياسية") : sectionName}
+                       </h3>
+                    )}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-6">
+                     {sectionPackages.map((pkg: any, i: number) => {
+                       const totalDiscount = (game.discount || 0) + (pkg.discount || 0) + (isMonthlyActive ? (monthlyDiscount || 0) : 0);
+                       const unitPrice = typeof pkg.price === 'number' ? pkg.price : (parseInt(pkg.price.replace(/\D/g, ""), 10) || 0);
+                       const discountedPrice = Math.round(unitPrice * (1 - totalDiscount / 100));
+
+                       // Section-specific Styles
+                       let cardClass = "relative bg-white border-2 md:border-4 border-[var(--c-ink)] group-hover:-translate-y-1 transition-transform duration-300 flex flex-col h-full";
+                       let shadowClass = "absolute inset-0 translate-x-1.5 translate-y-1.5 md:translate-x-2 md:translate-y-2 border-2 md:border-4 border-[var(--c-ink)]";
+                       let imageWrapperClass = "aspect-square bg-cover bg-center relative border-b-2 md:border-b-4 border-[var(--c-ink)]";
+                       
+                       if (game.section === 'social') {
+                         cardClass = "relative bg-white border-4 border-black rounded-[2rem] group-hover:-rotate-1 transition-transform duration-300 flex flex-col h-full overflow-hidden";
+                         shadowClass = "absolute inset-0 translate-x-2 translate-y-2 border-4 border-black rounded-[2rem] bg-[#b084ff]";
+                         imageWrapperClass = "aspect-square bg-cover bg-center relative border-b-4 border-black rounded-b-[2rem]";
+                       } else if (game.section === 'subscriptions') {
+                         cardClass = "relative bg-white border-4 border-black group-hover:translate-x-1 transition-transform duration-300 flex flex-col h-full [clip-path:polygon(0%_0%,100%_0%,100%_85%,85%_100%,0%_100%)]";
+                         shadowClass = "absolute inset-0 translate-x-2 translate-y-2 border-4 border-black bg-[var(--c-lime)] [clip-path:polygon(0%_0%,100%_0%,100%_85%,85%_100%,0%_100%)]";
+                         imageWrapperClass = "aspect-video bg-cover bg-center relative border-b-4 border-black";
+                       } else if (game.section === 'special' || pkg.paymentMethod === 'contact') {
+                         cardClass = "relative bg-zinc-900 text-white border-4 border-black group-hover:scale-[1.02] transition-transform duration-300 flex flex-col h-full";
+                         shadowClass = "absolute inset-0 translate-x-2 translate-y-2 border-4 border-black bg-zinc-700";
+                         imageWrapperClass = "aspect-square bg-cover bg-center relative border-b-4 border-black grayscale group-hover:grayscale-0 transition-all";
+                       } else {
+                          shadowClass += ` ${pkg.popular ? "bg-[var(--c-orange)]" : game.color}`;
+                       }
+
+                       return (
+                         <button 
+                           key={pkg.id || i} 
+                           onClick={(e) => {
+                              if(pkg.paymentMethod === 'contact') {
+                                 e.stopPropagation();
+                                 window.open(`https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(t("Hello, I want to order " + pkg.name + " for " + game.name, "مرحباً، أود طلب " + (pkg.nameAr || pkg.name) + " للعبة " + game.name))}`, "_blank");
+                              } else {
+                                 openModal({...pkg, unitPrice, discountedPrice, totalDiscount});
+                              }
+                           }}
+                           className="group relative w-full text-left outline-none flex flex-col"
+                         >
+                           <div className={shadowClass} />
+                           <div className={cardClass}>
+                             {pkg.paymentMethod === 'contact' && (
+                               <div className="absolute inset-0 z-40 flex items-center justify-center pointer-events-none overflow-hidden">
+                                  <div className="border-[6px] md:border-[10px] border-red-600 text-red-600 px-4 py-1 md:px-10 md:py-4 -rotate-[25deg] scale-110 md:scale-125 bg-white/10 backdrop-blur-[2px] font-black uppercase tracking-tighter flex flex-col items-center select-none shadow-[0_0_20px_rgba(220,38,38,0.3)]">
+                                    <span className="text-2xl md:text-7xl leading-none">{t("SOLD OUT", "نفذت")}</span>
+                                    <div className="h-1 md:h-2 w-full bg-red-600 my-1 md:my-2 opacity-50"></div>
+                                    <span className="text-[8px] md:text-base font-bold opacity-80">{t("CONTACT US", "تواصل معنا")}</span>
+                                  </div>
+                               </div>
+                             )}
+
+                             {pkg.popular && (
+                               <div className="absolute top-0 right-0 bg-[var(--c-ink)] text-[var(--c-bg)] px-1.5 py-0.5 md:px-2 md:py-1 text-[8px] md:text-[10px] font-black uppercase flex items-center gap-1 z-10">
+                                 <Star className="w-2 h-2 md:w-3 md:h-3" /> {t("POPULAR", "مميز")}
+                               </div>
+                             )}
+                             
+                                <div className="absolute top-0 left-0 z-20 pointer-events-none -translate-x-1 -translate-y-1 md:-translate-x-2 md:-translate-y-2">
+                                  <div className="bg-red-600 text-white flex flex-col items-center justify-center px-1.5 py-0.5 md:px-2 md:py-1 border-2 border-black shadow-[2px_2px_0px_rgba(0,0,0,0.3)] relative min-w-[30px] md:min-w-[50px]">
+                                    <span className="text-[7px] md:text-[8px] font-black tracking-tighter leading-none mb-0 md:mb-0.5 opacity-80">{t("SALE", "خصم")}</span>
+                                    <span className="text-[10px] md:text-sm font-black leading-none">-{totalDiscount}%</span>
+                                    {isMonthlyActive && monthlyActiveGames.includes(slugify(game.name)) && (
+                                      <span className="text-[5px] md:text-[8px] font-black uppercase text-white/90 mt-0.5">{t("SPECIAL DISCOUNT", "خصم متجر الشهري")}</span>
+                                    )}
+                                  </div>
+                                </div>
+
+                             <div className={imageWrapperClass} style={{ backgroundImage: `url(${pkg.image || PKG_IMAGES[i % PKG_IMAGES.length]})` }}>
+                               <div className="absolute inset-0 bg-black/10 group-hover:bg-black/0 transition-colors" />
+                               {game.section === 'social' && (
+                                 <div className="absolute bottom-4 right-4 w-8 h-8 rounded-full bg-white border-2 border-black flex items-center justify-center shadow-[2px_2px_0px_#000]">
+                                    <Zap className="w-4 h-4 text-[#b084ff]" />
+                                 </div>
+                               )}
+                             </div>
+                             
+                             <div className={`p-3 md:p-5 flex-1 flex flex-col justify-between ${game.section && game.section !== 'games' && game.section !== 'special' || pkg.paymentMethod === 'contact' ? 'bg-black text-white' : ''}`}>
+                               <div>
+                                 <h3 className={`text-xs md:text-base font-black uppercase mb-2 md:mb-3 line-clamp-2 leading-tight ${game.section === 'social' ? 'text-[#b084ff]' : (game.section === 'subscriptions' ? 'text-[var(--c-lime)]' : '')}`}>
+                                   {lang === 'ar' ? (pkg.nameAr || pkg.name) : pkg.name}
+                                 </h3>
+                                 <div className="flex items-baseline gap-2 flex-wrap">
+                                   <span className={`text-sm md:text-2xl font-black price-text ${game.section && game.section !== 'games' && game.section !== 'special' || pkg.paymentMethod === 'contact' ? 'text-[var(--c-lime)]' : ''}`}>
+                                     {formatPrice(discountedPrice)}
+                                   </span>
+                                   {totalDiscount > 0 && pkg.paymentMethod !== 'contact' && (
+                                     <span className="text-[10px] md:text-sm font-bold line-through opacity-40">{formatPrice(unitPrice)}</span>
+                                   )}
+                                 </div>
+                               </div>
+                               
+                               <div className="mt-3">
+                                  {pkg.paymentMethod === 'contact' ? (
+                                     <div className="bg-[#25D366] text-white flex items-center justify-center gap-1.5 py-1.5 md:py-2 border-2 border-white/20 font-black text-[8px] md:text-[10px] uppercase group-hover:bg-white group-hover:text-[#25D366] transition-colors">
+                                        <MessageSquare className="w-3 h-3" /> {t("Order via WhatsApp", "اطلب عبر واتساب")}
+                                     </div>
+                                  ) : (
+                                     <div className="flex items-center gap-1.5 text-[8px] font-black uppercase text-white/50">
+                                        <Plus className="w-3 h-3 text-[var(--c-lime)]" /> {t("Express Delivery", "تسليم سريع")}
+                                     </div>
+                                  )}
+                               </div>
+                             </div>
+                           </div>
+                         </button>
+                       );
+                     })}
+                   </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Special Bundles Section */}
+        {game.specialPackages && game.specialPackages.length > 0 && (
+          <div className="max-w-7xl mx-auto px-6 py-12 relative border-t-8 border-black border-dashed mt-12">
+            <div className="flex flex-col md:flex-row md:items-end gap-6 mb-10 relative z-10">
+              <div className="flex-1">
+                <h2 className="text-4xl md:text-6xl font-black uppercase mb-2">
+                  <span className="font-marker text-[var(--c-lime)]">{t("EXCLUSIVE", "باقات")}</span> {t("BUNDLES", "حصرية")}
+                </h2>
+                <p className="text-sm font-bold uppercase tracking-widest opacity-50">
+                  {t("PREMIUM SUBSCRIPTIONS & SPECIAL PASSES", "اشتراكات بريميوم وبطاقات خاصة حصرية")}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              {game.specialPackages.map((pkg: any, i: number) => {
                 const totalDiscount = (game.discount || 0) + (pkg.discount || 0) + (isMonthlyActive ? (monthlyDiscount || 0) : 0);
                 const unitPrice = typeof pkg.price === 'number' ? pkg.price : (parseInt(pkg.price.replace(/\D/g, ""), 10) || 0);
                 const discountedPrice = Math.round(unitPrice * (1 - totalDiscount / 100));
@@ -406,44 +653,48 @@ export default function GameDetailPage() {
                 return (
                   <button 
                     key={pkg.id || i} 
-                    onClick={() => openModal({...pkg, unitPrice, discountedPrice, totalDiscount})}
+                    onClick={() => openModal({...pkg, unitPrice, discountedPrice, totalDiscount, isSpecial: true})}
                     className="group relative w-full text-left outline-none"
                   >
-                    <div className={`absolute inset-0 ${pkg.popular ? "bg-[var(--c-orange)]" : game.color} translate-x-1.5 translate-y-1.5 md:translate-x-2 md:translate-y-2 border-2 md:border-4 border-[var(--c-ink)]`} />
-                    <div className={`relative ${pkg.popular ? "bg-[var(--c-orange)]" : game.color} border-2 md:border-4 border-[var(--c-ink)] group-hover:-translate-y-1 transition-transform duration-300 flex flex-col h-full bg-white`}>
-                      {pkg.popular && (
-                        <div className="absolute top-0 right-0 bg-[var(--c-ink)] text-[var(--c-bg)] px-1.5 py-0.5 md:px-2 md:py-1 text-[8px] md:text-[10px] font-black uppercase flex items-center gap-1 z-10">
-                          <Star className="w-2 h-2 md:w-3 md:h-3" /> {t("POPULAR", "مميز")}
+                    <div className="absolute inset-0 translate-x-2 translate-y-2 border-4 border-black bg-black" />
+                    <div className="relative bg-zinc-900 text-white border-4 border-black group-hover:-translate-y-1 transition-transform duration-300 flex flex-col h-full overflow-hidden">
+                      <div className="aspect-video bg-cover bg-center relative border-b-4 border-black" style={{ backgroundImage: `url(${pkg.image || PKG_IMAGES[i % PKG_IMAGES.length]})` }}>
+                        <div className="absolute inset-0 bg-black/20 group-hover:bg-black/0 transition-colors" />
+                        <div className="absolute top-4 right-4 bg-[var(--c-lime)] text-black px-3 py-1 font-black text-[10px] uppercase border-2 border-black shadow-[2px_2px_0px_#000]">
+                          {t("EXCLUSIVE", "حصري")}
                         </div>
-                      )}
-                      
-                      {totalDiscount > 0 && (
-                        <div className="absolute top-0 left-0 z-20 pointer-events-none -translate-x-1 -translate-y-1 md:-translate-x-2 md:-translate-y-2">
-                          <div className="bg-red-600 text-white flex flex-col items-center justify-center px-1.5 py-0.5 md:px-2 md:py-1 border-2 border-black shadow-[2px_2px_0px_rgba(0,0,0,0.3)] relative min-w-[30px] md:min-w-[50px]">
-                            <span className="text-[7px] md:text-[8px] font-black tracking-tighter leading-none mb-0 md:mb-0.5 opacity-80">{t("SALE", "خصم")}</span>
-                            <span className="text-[10px] md:text-sm font-black leading-none">-{totalDiscount}%</span>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="aspect-square bg-cover bg-center relative border-b-2 md:border-b-4 border-[var(--c-ink)]" style={{ backgroundImage: `url(${pkg.image || PKG_IMAGES[i % PKG_IMAGES.length]})` }}>
-                        <div className="absolute inset-0 bg-black/10 group-hover:bg-black/0 transition-colors" />
                       </div>
-                      <div className="p-2 md:p-4 flex-1 flex flex-col justify-between">
+                      
+                      <div className="p-4 flex-1 flex flex-col justify-between">
                         <div>
-                          <h3 className="text-[10px] sm:text-xs md:text-sm font-black uppercase mb-1 md:mb-2 line-clamp-2 leading-tight">
+                          <h3 className="text-xl md:text-3xl font-black uppercase mb-2 line-clamp-1 text-[var(--c-lime)]">
                             {lang === 'ar' ? (pkg.nameAr || pkg.name) : pkg.name}
                           </h3>
-                          <div className="mt-auto">
-                            {totalDiscount > 0 ? (
-                              <div className="flex flex-col gap-0.5">
-                                <span className="text-[8px] md:text-[10px] font-bold line-through opacity-50 leading-none">{formatPrice(unitPrice)}</span>
-                                <span className="text-[11px] sm:text-xs md:text-lg font-black leading-none">{formatPrice(discountedPrice)}</span>
-                              </div>
-                            ) : (
-                              <p className="text-[11px] sm:text-xs md:text-lg font-black leading-none">{formatPrice(unitPrice)}</p>
+                          <p className="text-xs md:text-base font-bold opacity-70 line-clamp-2 mb-4 leading-tight">
+                            {t(pkg.description, pkg.descriptionAr)}
+                          </p>
+                          <div className="flex items-baseline gap-4">
+                            <span className="text-2xl md:text-5xl font-black price-text !text-[var(--c-lime)]">{formatPrice(discountedPrice)}</span>
+                            {totalDiscount > 0 && (
+                              <span className="text-xs md:text-xl font-bold line-through opacity-40">{formatPrice(unitPrice)}</span>
                             )}
                           </div>
+                        </div>
+                        
+                        <div className="mt-6 flex gap-2">
+                          <div className="flex-1 flex items-center justify-center gap-2 bg-[var(--c-lime)] text-black py-3 font-black uppercase text-xs border-2 border-black shadow-[4px_4px_0px_#000] group-hover:shadow-none group-hover:translate-x-1 group-hover:translate-y-1 transition-all">
+                             <MessageSquare className="w-4 h-4" /> {t("Order via Chat", "اطلب عبر الدردشة")}
+                          </div>
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              window.open(`https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(t("Hello, I want to order " + pkg.name + " for " + game.name, "مرحباً، أود طلب " + (pkg.nameAr || pkg.name) + " للعبة " + game.name))}`, "_blank");
+                            }}
+                            className="w-12 h-auto flex items-center justify-center bg-[#25D366] text-white border-2 border-black shadow-[4px_4px_0px_#000] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all"
+                            title="WhatsApp"
+                          >
+                             <Headphones className="w-5 h-5" />
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -451,8 +702,44 @@ export default function GameDetailPage() {
                 );
               })}
             </div>
-          )}
-        </div>
+          </div>
+        ) }
+
+        {/* Related Products */}
+        {(() => {
+          const relatedGames = games.filter(g => (g.section || "games") === (game.section || "games") && g.id !== game.id).slice(0, 6);
+          if (relatedGames.length === 0) return null;
+          
+          return (
+            <div className="max-w-7xl mx-auto px-6 pb-20 pt-10 border-t-8 border-black border-dashed mt-12 mb-12">
+              <div className="flex items-center gap-4 mb-10">
+                <div className="w-12 h-12 bg-black flex items-center justify-center -rotate-3 shadow-[4px_4px_0px_var(--c-orange)]">
+                  <Sparkles className="w-6 h-6 text-[var(--c-orange)]" />
+                </div>
+                <div>
+                  <h3 className="text-3xl md:text-5xl font-black uppercase tracking-tighter">{t("Related Products", "منتجات قد تعجبك")}</h3>
+                  <p className="text-xs font-bold uppercase tracking-widest opacity-50">{t("Explore more in this category", "استكشف المزيد في هذا القسم")}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 md:gap-6">
+                {relatedGames.map((rg) => (
+                  <Link 
+                    key={rg.id} 
+                    to={`/game/${slugify(rg.name)}`}
+                    className="group relative aspect-square overflow-hidden rounded-2xl md:rounded-3xl shadow-[4px_4px_0px_#000] hover:shadow-[8px_8px_0px_var(--c-lime)] hover:-translate-y-1 transition-all duration-300 bg-white border-4 border-black"
+                  >
+                    <img src={rg.image} className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-all duration-500" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <div className="absolute bottom-2 left-2 right-2 bg-black text-white p-1 text-[8px] md:text-[10px] font-black uppercase text-center translate-y-4 group-hover:translate-y-0 transition-transform opacity-0 group-hover:opacity-100">
+                      {rg.name}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Order Modal */}
         {modalOpen && selectedPkg && (
@@ -460,9 +747,7 @@ export default function GameDetailPage() {
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setModalOpen(false)} />
             <div className="relative w-full max-w-md my-auto">
               <div className="absolute inset-0 bg-[var(--c-lime)] translate-x-3 translate-y-3 border-4 border-[var(--c-ink)]" />
-            <div className="relative border-4 border-[var(--c-ink)] p-4 md:p-6 flex flex-col max-h-[90vh]" style={{ backgroundColor: "var(--c-bg)" }}>
-
-
+              <div className="relative border-4 border-[var(--c-ink)] p-4 md:p-6 flex flex-col max-h-[90vh]" style={{ backgroundColor: "var(--c-bg)" }}>
                 <div className="shrink-0 mb-4 z-10">
                   <div className="relative border-4 border-[var(--c-ink)] overflow-hidden shadow-[4px_4px_0px_var(--c-ink)]">
                     <button onClick={() => setModalOpen(false)} className={`absolute top-2 ${lang === 'ar' ? 'left-2' : 'right-2'} w-8 h-8 border-2 border-[var(--c-ink)] flex items-center justify-center hover:bg-[var(--c-ink)] hover:text-[var(--c-bg)] transition-colors z-30 bg-white shadow-[2px_2px_0px_#000]`}>
@@ -475,17 +760,13 @@ export default function GameDetailPage() {
                         {(() => {
                            const unitPrice = selectedPkg.discountedPrice !== undefined ? selectedPkg.discountedPrice : (typeof selectedPkg.price === 'number' ? selectedPkg.price : (parseInt(selectedPkg.price.replace(/\D/g, ""), 10) || 0));
                            const totalBase = unitPrice * quantity;
-                           if (discount > 0) {
-                             return (
-                               <span className="flex items-center gap-1.5 md:gap-2">
-                                 <span className="line-through opacity-70">{formatPrice(totalBase)}</span>
-                                 <span className="text-[var(--c-ink)] bg-white px-1.5 py-0.5 md:px-2 md:py-1 text-xs md:text-sm font-black transform -rotate-2 whitespace-nowrap">
-                                   {formatPrice(Math.round(totalBase * (1 - discount)))}
-                                 </span>
-                               </span>
-                             );
-                           }
-                           return formatPrice(totalBase);
+                           const finalPrice = calculateFinalPrice(totalBase);
+                           return (
+                             <>
+                               {appliedCoupon && <span className="text-xs line-through opacity-50 mr-2">{formatPrice(totalBase)}</span>}
+                               {formatPrice(finalPrice)}
+                             </>
+                           );
                         })()}
                       </p>
                     </div>
@@ -493,6 +774,18 @@ export default function GameDetailPage() {
                 </div>
 
                 <div ref={checkoutScrollRef} className="flex-1 overflow-y-auto pt-1 pb-8 text-[var(--c-ink)] relative [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                  {selectedPkg.description && (
+                    <div className="mb-6 p-4 border-4 border-black bg-black text-[var(--c-lime)] shadow-[4px_4px_0px_#000]">
+                       <div className="flex items-center gap-2 mb-2">
+                         <Star className="w-4 h-4 fill-current" />
+                         <span className="text-[10px] font-black uppercase">{t("Bundle Details", "تفاصيل الباقة")}</span>
+                       </div>
+                       <p className="text-xs font-bold leading-tight">
+                         {t(selectedPkg.description, selectedPkg.descriptionAr)}
+                       </p>
+                    </div>
+                  )}
+
                   {checkoutStep === 1 && (
                     <div className="animate-in fade-in slide-in-from-right duration-300">
                       <div className="border-4 border-[var(--c-ink)] p-4 mb-6 bg-[var(--c-lime)]/10">
@@ -514,6 +807,9 @@ export default function GameDetailPage() {
                         )}
                       </div>
 
+                      {!selectedPkg.isSpecial ? (
+                        <>
+
                       <div className="mb-6 p-4 border-4 border-[var(--c-ink)] bg-white shadow-[4px_4px_0px_var(--c-ink)]">
                         <label className="block text-sm font-black uppercase mb-3 text-[var(--c-purple)]">{t("Choose Quantity", "اختر الكمية")}</label>
                         <div className="flex items-center gap-4">
@@ -523,94 +819,103 @@ export default function GameDetailPage() {
                         </div>
                       </div>
 
-                      {/* Payment Method section removed - Gems only */}
-
                       <div className="space-y-6 mb-8">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           {fieldConfig.fields.map((field: any, idx: number) => {
-                            const suggestions = gameSavedAccounts.filter(acc => acc.accountId.includes(formData[field.key] || ""));
                             const isHalfWidth = field.key.toLowerCase().includes('id') || field.key.toLowerCase().includes('zone') || field.key.toLowerCase().includes('server');
                             
                             return (
-                            <div key={field.key} className={`${isHalfWidth ? 'sm:col-span-1' : 'sm:col-span-2'} relative`}>
-                              <div className="flex items-center justify-between mb-2">
-                                <label className="block text-sm font-black uppercase"> {field.label} {field.required && "*"} </label>
-                                {field.key === 'playerId' && game.tutorialVideoUrl && (
-                                  <button 
-                                    onClick={() => setIsTutorialOpen(true)}
-                                    className="flex items-center gap-1.5 text-[10px] font-black uppercase text-[var(--c-orange)] hover:underline"
+                              <div key={field.key} className={`${isHalfWidth ? 'sm:col-span-1' : 'sm:col-span-2'} relative`}>
+                                <div className="flex items-center justify-between mb-2">
+                                  <label className="block text-sm font-black uppercase"> {field.label} {field.required && "*"} </label>
+                                </div>
+                                
+                                {field.type === 'select' ? (
+                                  <select 
+                                    value={formData[field.key] || ""} 
+                                    onChange={(e) => setFormData((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                                    className="w-full border-4 border-black px-4 py-3 text-lg font-bold bg-white outline-none focus:border-[var(--c-orange)] appearance-none cursor-pointer shadow-[4px_4px_0px_#000]"
                                   >
-                                    <HelpCircle className="w-3.5 h-3.5" />
-                                    {t("How to get ID?", "كيف تجيب الـ ID؟")}
-                                  </button>
+                                    <option value="">{field.placeholder || t("Select option...", "اختر خياراً...")}</option>
+                                    {field.options?.map((opt: any) => (
+                                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <input 
+                                    type="text" 
+                                    value={formData[field.key] || ""} 
+                                    onChange={(e) => setFormData((prev) => ({ ...prev, [field.key]: e.target.value }))} 
+                                    placeholder={field.placeholder} 
+                                    className="w-full border-4 border-black px-4 py-3 text-lg font-bold bg-transparent outline-none focus:border-[var(--c-orange)] shadow-[4px_4px_0px_#000]" 
+                                  />
                                 )}
                               </div>
-                              
-                              {field.type === 'select' ? (
-                                <select 
-                                  value={formData[field.key] || ""} 
-                                  onChange={(e) => setFormData((prev) => ({ ...prev, [field.key]: e.target.value }))}
-                                  className="w-full border-4 border-[var(--c-ink)] px-4 py-3 text-lg font-bold bg-white outline-none focus:border-[var(--c-orange)] appearance-none cursor-pointer"
-                                >
-                                  <option value="">{field.placeholder || t("Select option...", "اختر خياراً...")}</option>
-                                  {field.options?.map((opt: any) => (
-                                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                  ))}
-                                </select>
-                              ) : (
-                                <input 
-                                  type="text" 
-                                  value={formData[field.key] || ""} 
-                                  onChange={(e) => setFormData((prev) => ({ ...prev, [field.key]: e.target.value }))} 
-                                  onFocus={() => { if(idx === 0) setIsSuggestionsOpen(true); }} 
-                                  onBlur={() => { setTimeout(() => setIsSuggestionsOpen(false), 200); }} 
-                                  placeholder={field.placeholder} 
-                                  className="w-full border-4 border-[var(--c-ink)] px-4 py-3 text-lg font-bold bg-transparent outline-none focus:border-[var(--c-orange)]" 
-                                />
-                              )}
-
-                              {idx === 0 && isSuggestionsOpen && suggestions.length > 0 && (
-                                <div className="absolute top-full left-0 right-0 z-20 border-4 border-[var(--c-ink)] bg-[var(--c-bg)] shadow-[4px_4px_0px_var(--c-ink)] mt-1">
-                                  <div className="bg-[var(--c-lime)] border-b-4 border-[var(--c-ink)] px-3 py-1.5 text-[10px] font-black uppercase text-[var(--c-ink)]">{t("Saved Accounts", "حسابات محفوظة")}</div>
-                                  {suggestions.map((acc, i) => (
-                                    <button key={i} type="button" onMouseDown={(e) => { e.preventDefault(); setFormData((prev) => ({ ...prev, [field.key]: acc.accountId })); setIsSuggestionsOpen(false); }} className="w-full text-left p-3 text-sm font-black uppercase hover:bg-[var(--c-orange)] hover:text-white border-b-2 border-[var(--c-ink)]/10 last:border-0">{acc.accountId}</button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )})}
-                        </div>
-                        
-                        <div className="bg-black/5 p-4 border-2 border-black border-dashed">
-                          <label className="block text-[10px] font-black uppercase mb-1 opacity-60">{t("Player Name (Optional)", "اسم اللاعب (اختياري - لتأكيد الحساب)")}</label>
-                          <input type="text" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder={t("e.g. AL LORD", "مثال: اللورد")} className="w-full bg-transparent border-b-2 border-black p-2 font-black text-sm outline-none" />
-                        </div>
-
-                        {/* Promo Code Section */}
-                        <div className="pt-4 border-t-4 border-[var(--c-ink)]/10">
-                          <label className="block text-sm font-black uppercase mb-2 text-[var(--c-purple)]">{t("Promo Code", "كود الخصم")}</label>
-                          <div className="flex flex-col sm:flex-row gap-2">
-                             <input 
-                              type="text" 
-                              value={promoCode} 
-                              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                              placeholder={t("HAVE A CODE?", "لديك كود خصم؟")}
-                              className="flex-1 border-4 border-[var(--c-ink)] px-3 py-2 text-sm font-bold bg-white outline-none focus:border-[var(--c-orange)] uppercase min-w-0" 
-                             />
-                             <button 
-                              type="button"
-                              onClick={handleApplyPromo}
-                              className="bg-[var(--c-ink)] text-white px-6 py-2.5 font-black uppercase text-xs hover:bg-[var(--c-orange)] transition-colors shadow-[2px_2px_0px_#000] whitespace-nowrap"
-                             >
-                               {t("Apply", "تطبيق")}
-                             </button>
+                            )
+                          })}
+                          <div className="sm:col-span-2 bg-black/5 p-4 border-2 border-black border-dashed">
+                            <label className="block text-[10px] font-black uppercase mb-1 opacity-60">{t("Player Name (Optional)", "اسم اللاعب (اختياري - لتأكيد الحساب)")}</label>
+                            <input type="text" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder={t("e.g. AL LORD", "مثال: اللورد")} className="w-full bg-transparent border-b-2 border-black p-2 font-black text-sm outline-none" />
                           </div>
-                          {promoError && <p className="text-[10px] font-bold text-red-600 mt-1 uppercase">{promoError}</p>}
-                          {discount > 0 && <p className="text-[10px] font-black text-green-600 mt-1 uppercase">✓ {t("Discount Applied!", "تم تطبيق الخصم!")} ({(discount * 100).toFixed(0)}%)</p>}
                         </div>
                       </div>
+                      <div className="mb-8 p-4 border-4 border-black bg-white shadow-[4px_4px_0px_#000]">
+                        <label className="block text-sm font-black uppercase mb-3 flex items-center gap-2">
+                          <Tag className="w-4 h-4 text-[var(--c-purple)]" />
+                          {t("Have a Promo Code?", "هل لديك كود خصم؟")}
+                        </label>
+                        
+                        {appliedCoupon ? (
+                          <div className="flex items-center justify-between bg-[var(--c-lime)] p-3 border-2 border-black">
+                            <div className="flex items-center gap-2">
+                              <CheckCircle className="w-4 h-4" />
+                              <span className="font-black uppercase">{appliedCoupon.code}</span>
+                              <span className="text-xs font-bold">({appliedCoupon.type === 'percentage' ? `-${appliedCoupon.discount}%` : `-${formatPrice(appliedCoupon.discount)}`})</span>
+                            </div>
+                            <button onClick={() => setAppliedCoupon(null)} className="p-1 hover:bg-black/10 transition-colors">
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex gap-2">
+                            <input 
+                              type="text" 
+                              value={couponCodeInput} 
+                              onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
+                              placeholder={t("Enter code...", "أدخل الكود...")}
+                              className="flex-1 bg-transparent border-2 border-black p-2 font-black text-sm outline-none uppercase"
+                            />
+                            <button 
+                              onClick={handleApplyCoupon}
+                              disabled={!couponCodeInput.trim()}
+                              className="bg-black text-white px-4 py-2 font-black text-xs uppercase hover:bg-[var(--c-orange)] disabled:opacity-30 transition-colors"
+                            >
+                              {t("Apply", "تطبيق")}
+                            </button>
+                          </div>
+                        )}
+                        {couponError && <p className="text-red-500 text-[10px] font-bold mt-2 uppercase">{couponError}</p>}
+                      </div>
+                      </>
+                      ) : (
+                        <div className="mb-8 p-6 border-4 border-black bg-[var(--c-lime)]/10 shadow-[4px_4px_0px_#000]">
+                           <div className="flex items-center gap-3 mb-4">
+                              <div className="w-10 h-10 rounded-full bg-[var(--c-lime)] flex items-center justify-center border-2 border-black">
+                                 <Sparkles className="w-6 h-6" />
+                              </div>
+                              <h3 className="text-xl font-black uppercase">{t("Exclusive Inquiry", "استفسار عن عرض حصري")}</h3>
+                           </div>
+                           <p className="text-sm font-bold opacity-70 mb-4 leading-relaxed">
+                              {t("This package is one of our special exclusive offers. To order, please use the chat or contact us via WhatsApp directly. Our team will handle your request immediately.", "هذه الباقة من عروضنا الحصرية الخاصة. للطلب، يرجى استخدام الدردشة أو التواصل عبر واتساب مباشرة. فريقنا سيتعامل مع طلبك فوراً.")}
+                           </p>
+                           <div className="bg-white border-2 border-black p-3 text-xs font-black uppercase flex items-center gap-2">
+                              <Info className="w-4 h-4 text-[var(--c-orange)]" />
+                              {t("No fields required. Just contact support.", "لا يتطلب ملء بيانات. فقط تواصل مع الدعم.")}
+                           </div>
+                        </div>
+                      )}
 
-                      <div className="mb-8">
+                      <div className="mt-8 mb-8">
                         <button onClick={() => setAgreedToTerms(!agreedToTerms)} className={`w-full p-4 border-4 transition-all flex items-start gap-4 text-left ${agreedToTerms ? "bg-[var(--c-lime)] translate-x-1 translate-y-1 shadow-none" : "bg-white shadow-[4px_4px_0px_var(--c-ink)] hover:bg-[var(--c-lime)]/10"}`}>
                           <div className={`mt-1 w-6 h-6 shrink-0 border-4 border-[var(--c-ink)] flex items-center justify-center ${agreedToTerms ? 'bg-[var(--c-ink)]' : 'bg-white'}`}> {agreedToTerms && <CheckCircle className="w-4 h-4 text-white" />} </div>
                           <div className="text-xs font-bold leading-tight"> {lang === "ar" ? (<>أوافق على <span className="underline font-black">شروط الخدمة</span>، <span className="underline font-black">سياسة الخصوصية</span>، وحقوق المستخدم والموقع.</>) : (<>I agree to the <span className="underline font-black">Terms of Service</span>, <span className="underline font-black">Privacy Policy</span>, and User/Site Rights.</>)} </div>
@@ -622,49 +927,53 @@ export default function GameDetailPage() {
                           <LogIn className="w-6 h-6" /> {t("Login to Order", "سجل دخولك لطلب الشحن")}
                         </button>
                       ) : (
-                        <div>
-                          {!isFormValid && (
-                            <p className="text-[10px] font-black uppercase text-red-600 mb-2 text-center animate-pulse">
-                               {t("Please fill all required fields and agree to terms", "يرجى ملء كافة الحقول الإجبارية والموافقة على الشروط")}
-                            </p>
-                          )}
+                        <div className="space-y-4">
                           {(() => {
-                             const baseUnitPrice = selectedPkg.discountedPrice !== undefined ? selectedPkg.discountedPrice : (typeof selectedPkg.price === 'number' ? selectedPkg.price : (parseInt(selectedPkg.price.replace(/\D/g, ""), 10) || 0));
-                             const totalBasePrice = baseUnitPrice * quantity;
-                             // 50 Gems = 45 EGP logic
-                             const gemsPrice = Math.ceil(totalBasePrice / 0.9);
+                             const unitPrice = selectedPkg.discountedPrice !== undefined ? selectedPkg.discountedPrice : (typeof selectedPkg.price === 'number' ? selectedPkg.price : (parseInt(selectedPkg.price.replace(/\D/g, ""), 10) || 0));
+                             const totalBase = unitPrice * quantity;
+                             const gemsPrice = Math.ceil(totalBase / 0.9);
                              const hasEnough = balance >= gemsPrice;
-                             const missingGems = gemsPrice > balance ? gemsPrice - balance : 0;
+
+                              if ((game.section && game.section !== 'games') || selectedPkg.isSpecial) {
+                               return (
+                                 <div className="flex flex-col gap-3">
+                                   <button 
+                                     onClick={submitServiceOrder} 
+                                     disabled={!isFormValid || isVerifying} 
+                                     className={`w-full bg-[#101010] text-white px-6 py-5 text-xl font-black uppercase flex items-center justify-center gap-2 transition-all shadow-[6px_6px_0px_#b084ff] hover:translate-x-1 hover:translate-y-1 hover:shadow-none ${(!isFormValid || isVerifying) ? "opacity-30 cursor-not-allowed grayscale" : "hover:bg-[#b084ff]"}`}
+                                   >
+                                     {isVerifying ? <Loader2 className="w-6 h-6 animate-spin" /> : <Send className="w-6 h-6" />} 
+                                     {isVerifying ? t("Processing...", "جاري الطلب...") : t("Request via Chat", "طلب عبر الدردشة")}
+                                   </button>
+                                   <button 
+                                     onClick={() => window.open(`https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(t("Hello, I am interested in " + (selectedPkg?.nameAr || selectedPkg?.name) + " for " + game.name, "مرحباً، أنا مهتم بـ " + (selectedPkg?.nameAr || selectedPkg?.name) + " للعبة " + game.name))}`, "_blank")}
+                                     className="w-full bg-[#25D366] text-white py-4 px-6 text-lg font-black uppercase flex items-center justify-center gap-2 border-4 border-black shadow-[6px_6px_0px_#000] hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all"
+                                   >
+                                     <Headphones className="w-6 h-6" /> {t("WhatsApp Contact", "تواصل عبر واتساب")}
+                                   </button>
+                                 </div>
+                               );
+                             }
+
                              return (
-                               <div className="space-y-3">
+                               <>
                                  <button 
                                    onClick={submitGemOrder} 
                                    disabled={!isFormValid || !hasEnough || isVerifying} 
                                    className={`w-full bg-[#101010] text-white px-6 py-5 text-xl font-black uppercase flex items-center justify-center gap-2 transition-all shadow-[6px_6px_0px_#b084ff] hover:translate-x-1 hover:translate-y-1 hover:shadow-none ${(!isFormValid || !hasEnough || isVerifying) ? "opacity-30 cursor-not-allowed grayscale" : "hover:bg-[#b084ff]"}`}
                                  >
                                    {isVerifying ? <Loader2 className="w-6 h-6 animate-spin" /> : <GemIcon size={24} />} 
-                                   {isVerifying ? t("Processing...", "جاري الدفع...") : t("Pay with Gems", "ادفع بالجواهر")} ({formatGems(gemsPrice)})
+                                   {isVerifying ? t("Processing...", "جاري الدفع...") : `${t("Pay with Gems", "ادفع بالجواهر")} (${formatGems(gemsPrice)})`}
                                  </button>
-                                 {!hasEnough && isFormValid && (
-                                   <div className="flex flex-col items-center gap-3 mt-4 p-4 border-4 border-red-600 bg-red-50 relative overflow-hidden shadow-[4px_4px_0px_#dc2626]">
-                                     <div className="absolute -right-4 -bottom-4 opacity-10 pointer-events-none rotate-12">
-                                        <GemIcon size={80} />
-                                     </div>
-                                     <p className="text-sm font-black uppercase text-red-600 text-center relative z-10 flex items-center gap-2">
-                                       {t("Insufficient Gem Balance", "رصيد الجواهر في حسابك غير كافٍ")}
-                                     </p>
-                                     <p className="text-xs font-bold text-red-700 uppercase text-center relative z-10">
-                                       {t(`You are missing ${missingGems} gems to complete this purchase.`, `ينقصك ${missingGems} جوهرة لإتمام عملية الشراء.`)}
-                                     </p>
-                                     <Link 
-                                       to={`/buy-gems?amount=${missingGems}`} 
-                                       className="mt-2 w-full bg-red-600 text-white text-center py-3 text-sm font-black uppercase shadow-[4px_4px_0px_#000] hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all relative z-10 border-2 border-black flex items-center justify-center gap-2"
-                                     >
-                                       {t(`Buy ${missingGems} Gems Now`, `اشحن ${missingGems} جوهرة الآن`)} <ArrowLeft className="w-4 h-4 rotate-180 hidden md:block" />
-                                     </Link>
-                                   </div>
-                                 )}
-                               </div>
+                                 
+                                 <button 
+                                   onClick={() => setCheckoutStep(2)} 
+                                   disabled={!isFormValid || isVerifying} 
+                                   className="w-full bg-white text-black px-6 py-4 text-lg font-black uppercase flex items-center justify-center gap-2 border-4 border-black shadow-[6px_6px_0px_#000] hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all"
+                                 >
+                                   <CreditCard className="w-6 h-6" /> {t("Other Payment Methods", "وسائل دفع أخرى")}
+                                 </button>
+                               </>
                              );
                           })()}
                         </div>
@@ -672,85 +981,127 @@ export default function GameDetailPage() {
                     </div>
                   )}
 
-                  {/* Step 2 and 3 removed (Payment transfer details & proof upload) */}
+                  {checkoutStep === 2 && (
+                    <div className="animate-in fade-in slide-in-from-right duration-300">
+                      <button onClick={() => setCheckoutStep(1)} className="flex items-center gap-2 text-xs font-black uppercase mb-6 hover:text-[var(--c-orange)]">
+                        <ArrowLeft className="w-4 h-4" /> {t("Back to Info", "العودة للبيانات")}
+                      </button>
+
+                      <div className="space-y-6">
+                        <div className="bg-white border-4 border-black p-4 shadow-[4px_4px_0px_#000]">
+                          <label className="block text-[10px] font-black uppercase opacity-60 mb-2">{t("1. Select Payment Method", "1. اختر وسيلة الدفع")}</label>
+                          <div className="grid grid-cols-1 gap-2">
+                            {settings.paymentAccounts.map(acc => (
+                              <button 
+                                key={acc.id}
+                                onClick={() => setPaymentMethod(acc.id)}
+                                className={`flex items-center justify-between p-4 border-4 transition-all ${paymentMethod === acc.id ? "bg-[var(--c-lime)] border-black translate-x-1 translate-y-1 shadow-none" : "bg-white border-black shadow-[4px_4px_0px_#000] hover:bg-black/5"}`}
+                              >
+                                <span className="font-black uppercase">{acc.name}</span>
+                                {paymentMethod === acc.id && <CheckCircle className="w-5 h-5" />}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {paymentMethod && (
+                          <div className="bg-black text-white p-6 border-4 border-black shadow-[8px_8px_0px_var(--c-lime)] animate-in slide-in-from-top duration-300">
+                            <label className="block text-[10px] font-black uppercase opacity-50 mb-3">{t("2. Transfer Details", "2. تفاصيل التحويل")}</label>
+                            {(() => {
+                              const acc = settings.paymentAccounts.find(a => a.id === paymentMethod);
+                              if (!acc) return null;
+                              return (
+                                <div className="space-y-4">
+                                  <div className="flex items-center justify-between bg-white/10 p-3 border-2 border-white/20">
+                                    <div className="min-w-0">
+                                      <p className="text-[10px] uppercase opacity-50">{acc.name}</p>
+                                      <p className="text-xl font-black tracking-wider truncate">{acc.value}</p>
+                                    </div>
+                                    <button onClick={() => copyPaymentInfo(acc.value, 'acc')} className="p-2 hover:bg-white/20 transition-colors shrink-0">
+                                      {copiedId === 'acc' ? <CheckCircle className="w-5 h-5 text-[var(--c-lime)]" /> : <Zap className="w-5 h-5" />}
+                                    </button>
+                                  </div>
+                                  <p className="text-[10px] font-bold opacity-70 leading-relaxed uppercase">
+                                    {t("Transfer the exact amount and upload the screenshot below for verification.", "قم بتحويل المبلغ المطلوب بالضبط وارفع صورة التحويل أدناه للتأكيد.")}
+                                  </p>
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        )}
+
+                        <div className="bg-white border-4 border-black p-4 shadow-[4px_4px_0px_#000]">
+                          <label className="block text-[10px] font-black uppercase opacity-60 mb-4">{t("3. Upload Screenshot", "3. ارفع صورة التحويل")}</label>
+                          <div className="relative group">
+                            <input type="file" id="transfer-proof" onChange={handleProofUpload} className="hidden" accept="image/*" />
+                            <label htmlFor="transfer-proof" className={`flex flex-col items-center justify-center p-8 border-4 border-dashed cursor-pointer transition-all ${transferProof ? "bg-[var(--c-lime)]/10 border-[var(--c-lime)]" : "bg-black/5 border-black/20 hover:bg-black/10 hover:border-black"}`}>
+                              {transferProof ? (
+                                <div className="text-center">
+                                  <CheckCircle className="w-12 h-12 text-green-600 mx-auto mb-2" />
+                                  <span className="text-xs font-black uppercase">{t("Image Selected", "تم اختيار الصورة")}</span>
+                                </div>
+                              ) : (
+                                <div className="text-center">
+                                  <ImagePlus className="w-12 h-12 opacity-30 mx-auto mb-2 group-hover:scale-110 transition-transform" />
+                                  <span className="text-xs font-black uppercase">{t("Click to Upload", "اضغط للرفع")}</span>
+                                </div>
+                              )}
+                            </label>
+                          </div>
+                        </div>
+
+                        <button 
+                          onClick={submitOrder}
+                          disabled={!transferProof || isVerifying}
+                          className={`w-full bg-black text-white p-6 text-xl font-black uppercase shadow-[6px_6px_0px_var(--c-lime)] hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all disabled:opacity-30 disabled:grayscale ${isVerifying ? "cursor-wait" : ""}`}
+                        >
+                          {isVerifying ? <Loader2 className="w-6 h-6 animate-spin mx-auto" /> : t("Confirm & Submit", "تأكيد وإرسال الطلب")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {checkoutStep === 4 && (
                     <div className="animate-in fade-in zoom-in duration-500 text-center py-8">
                        <div className="w-24 h-24 bg-[var(--c-lime)] border-4 border-black rounded-full flex items-center justify-center mx-auto mb-6 shadow-[8px_8px_0px_#000] rotate-3">
                           <CheckCircle className="w-14 h-14 text-black" />
                        </div>
+                       
                        <h3 className="text-2xl font-black uppercase mb-2 tracking-tighter">{t("Request Received!", "تم استلام طلبك بنجاح!")}</h3>
                        <p className="text-sm font-bold opacity-70 mb-8 max-w-xs mx-auto">
-                          {t("The admin is verifying your payment. You'll receive a notification once the credits are added to your account.", "المسؤول يقوم بمراجعة عملية الدفع الآن. ستتلقى إشعاراً فور إضافة الرصيد إلى حسابك.")}
+                         {game.section && game.section !== 'games' 
+                           ? t("Your service inquiry is being reviewed. Please stay online in the chat for the next 20 minutes.", "طلبك قيد المراجعة الآن. يرجى البقاء متصلاً في الدردشة خلال الـ 20 دقيقة القادمة.")
+                           : t("The admin is verifying your payment. You'll receive a notification once the credits are added to your account.", "المسؤول يقوم بمراجعة عملية الدفع الآن. ستتلقى إشعاراً فور إضافة الرصيد إلى حسابك.")}
                        </p>
+                       
                        <div className="bg-black/5 border-4 border-black border-dashed p-4 mb-8">
-                          <p className="text-[10px] font-black uppercase opacity-60 mb-1">{t("Order Tracking ID", "رقم تتبع الطلب")}</p>
-                          <p className="text-xl font-black tracking-[0.2em]">{orderCheck.orderId}</p>
+                           <p className="text-[10px] font-black uppercase opacity-60 mb-1">{t("Order Tracking ID", "رقم تتبع الطلب")}</p>
+                           <p className="text-xl font-black tracking-[0.2em]">{orderCheck.orderId}</p>
                        </div>
-                       <button onClick={() => setModalOpen(false)} className="w-full bg-black text-white px-6 py-4 font-black uppercase shadow-[6px_6px_0px_var(--c-lime)] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition-all">{t("Close & Track", "إغلاق ومتابعة")}</button>
+
+                       <div className="flex flex-col gap-4">
+                         {((game.section && game.section !== 'games') || selectedPkg?.isSpecial) && (
+                           <div className="flex flex-col gap-3">
+                             <button 
+                               onClick={() => setChatOrderId(orderCheck.orderId)}
+                               className="w-full bg-[var(--c-purple)] text-white py-4 px-6 font-black uppercase border-4 border-black shadow-[6px_6px_0px_#000] hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all flex items-center justify-center gap-3"
+                             >
+                               <MessageSquare className="w-6 h-6" />
+                               {t("Open Chat Now", "افتح المحادثة الآن")}
+                             </button>
+                             <button 
+                               onClick={() => window.open(`https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(t("My Order ID is: ", "رقم طلبي هو: ") + orderCheck.orderId)}`, "_blank")}
+                               className="w-full bg-[#25D366] text-white py-4 px-6 font-black uppercase border-4 border-black shadow-[6px_6px_0px_#000] hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all flex items-center justify-center gap-3"
+                             >
+                               <Headphones className="w-6 h-6" />
+                               {t("Follow up on WhatsApp", "متابعة عبر واتساب")}
+                             </button>
+                           </div>
+                         )}
+                         <button onClick={() => setModalOpen(false)} className="w-full bg-black text-white px-6 py-4 font-black uppercase shadow-[6px_6px_0px_var(--c-lime)] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition-all">{t("Close & Track", "إغلاق ومتابعة")}</button>
+                       </div>
                     </div>
                   )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-
-
-        {/* Other Payment Method Modal */}
-        {isOtherModalOpen && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setIsOtherModalOpen(false)} />
-            <div className="relative w-full max-w-sm mx-auto animate-in zoom-in duration-300">
-              <div className="absolute inset-0 bg-[var(--c-purple)] translate-x-3 translate-y-3 border-4 border-[var(--c-ink)]" />
-              <div className="relative border-4 border-[var(--c-ink)] p-8 flex flex-col gap-6" style={{ backgroundColor: "var(--c-bg)" }}>
-                <h3 className="text-2xl font-black uppercase tracking-tighter text-center">{t("Other Payment Method", "طريقة دفع أخرى")}</h3>
-                <div className="relative">
-                  <label className="block text-[10px] font-black uppercase opacity-60 mb-1">{t("Select Country", "اختر الدولة")}</label>
-                  <button onClick={() => setIsCountryDropdownOpen(!isCountryDropdownOpen)} className="w-full flex items-center justify-between p-3 border-4 border-[var(--c-ink)] bg-white font-black text-sm uppercase shadow-[4px_4px_0px_var(--c-ink)] hover:translate-y-0.5 hover:translate-x-0.5 hover:shadow-none transition-all"> <span>{otherCountry || t("Select...", "اختر...")}</span> <ChevronDown className={`w-5 h-5 transition-transform ${isCountryDropdownOpen ? "rotate-180" : ""}`} /> </button>
-                  {isCountryDropdownOpen && (
-                    <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-56 overflow-y-auto border-4 border-[var(--c-ink)] bg-white shadow-[6px_6px_0px_var(--c-ink)]">
-                       {ARAB_COUNTRIES.map(country => (
-                         <button key={country.name} onClick={() => { setOtherCountry(`${country.flag} ${country.name} ${country.suffix || ""}`.trim()); setOtherCountryCode(country.code); setIsCountryDropdownOpen(false); }} className="w-full text-right p-3 hover:bg-[var(--c-lime)] border-b-2 border-[var(--c-ink)]/10 last:border-0 group"> <div className="flex items-center justify-between gap-3"> {country.suffix && <span className={`text-[10px] font-black uppercase ${country.name === "فلسطين" ? "text-red-600 animate-pulse" : "opacity-50"}`}> {country.suffix} </span>} <span className="flex-1 text-sm font-black uppercase flex items-center justify-end gap-3"> {country.name} <BrutalFlag code={country.code} /> </span> </div> </button>
-                       ))}
-                    </div>
-                  )}
-                </div>
-                <div className="relative">
-                  <label className="block text-[10px] font-black uppercase opacity-60 mb-2">{t("Payment System", "وسيلة الدفع")}</label>
-                  {otherCountryCode ? (
-                    <div className="space-y-2 max-h-48 overflow-y-auto pr-2">
-                      {settings.paymentAccounts
-                        .filter(acc => acc.countryCode === otherCountryCode)
-                        .map(acc => (
-                        <button 
-                          key={acc.id}
-                          onClick={() => {
-                            setOtherMethod(acc.name);
-                            setPaymentMethod(acc.id);
-                            setIsOtherModalOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between p-3 border-4 transition-all ${paymentMethod === acc.id ? "border-black bg-[var(--c-lime)] translate-x-1 translate-y-1" : "border-black bg-white shadow-[4px_4px_0px_#000] hover:bg-black/5"}`}
-                        >
-                          <span className="text-xs font-black uppercase">{acc.name}</span>
-                          {paymentMethod === acc.id && <CheckCircle className="w-4 h-4" />}
-                        </button>
-                      ))}
-                      {settings.paymentAccounts.filter(acc => acc.countryCode === otherCountryCode).length === 0 && (
-                        <div className="p-4 border-4 border-dashed border-black/10 text-center">
-                          <p className="text-[10px] font-bold opacity-50 uppercase">{t("No specific wallets for this country yet. Contact support.", "لا توجد محافظ مضافة لهذه الدولة بعد. تواصل مع الدعم.")}</p>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="p-4 border-4 border-black bg-black/5 text-center text-[10px] font-bold uppercase opacity-50">
-                      {t("Select country first", "اختر الدولة أولاً")}
-                    </div>
-                  )}
-                </div>
-                <div className="mt-4">
-                  <button onClick={() => setIsOtherModalOpen(false)} className="w-full bg-white text-[var(--c-ink)] p-4 font-black uppercase text-sm border-2 border-[var(--c-ink)] shadow-[4px_4px_0px_var(--c-ink)] hover:translate-y-0.5 hover:translate-x-0.5 hover:shadow-none transition-all"> {t("Cancel", "إلغاء")} </button>
                 </div>
               </div>
             </div>
@@ -767,8 +1118,13 @@ export default function GameDetailPage() {
           gameName={game.name}
         />
       )}
+
+      {chatOrderId && (
+        <UserOrderChatModal 
+          orderId={chatOrderId} 
+          onClose={() => setChatOrderId(null)} 
+        />
+      )}
     </>
   );
 }
-
-export { slugify };

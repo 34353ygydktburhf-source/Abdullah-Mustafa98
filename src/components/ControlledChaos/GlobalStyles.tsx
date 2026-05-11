@@ -14,11 +14,25 @@ export function GlobalStyles() {
           --c-orange: #ff5e00;
         }
 
-        body {
-          background-color: var(--c-bg);
-          color: var(--c-ink);
-          font-family: 'Space Grotesk', 'Cairo', sans-serif;
-          overflow-x: hidden;
+        [lang="ar"] {
+          font-family: 'Cairo', sans-serif;
+          line-height: 1.6;
+        }
+
+        .price-text {
+          color: var(--c-orange);
+          font-family: 'Space Grotesk', sans-serif;
+          letter-spacing: -0.02em;
+        }
+
+        .custom-scrollbar {
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
+          scrollbar-width: thin;
+          scrollbar-color: var(--c-ink) transparent;
+        }
+        [data-lenis-prevent] {
+          overscroll-behavior: contain;
         }
 
         .font-marker {
@@ -206,6 +220,33 @@ export function GlobalStyles() {
         @keyframes spin-slow-reverse {
           from { transform: rotate(360deg); }
           to { transform: rotate(0deg); }
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+          width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+          background: rgba(0, 0, 0, 0.05);
+          border-left: 2px solid var(--c-ink);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+          background: var(--c-ink);
+          border: 2px solid var(--c-bg);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+          background: var(--c-orange);
+        }
+        .custom-scrollbar {
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
+        }
+        .scrollbar-hide::-webkit-scrollbar {
+          display: none;
+        }
+        .scrollbar-hide {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
         }
       `}</style>
 

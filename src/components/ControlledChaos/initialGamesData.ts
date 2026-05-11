@@ -6,6 +6,11 @@ export interface GamePackage {
   image?: string;
   popular?: boolean;
   discount?: number; // percentage
+  description?: string;
+  descriptionAr?: string;
+  isSpecial?: boolean;
+  paymentMethod?: 'gems' | 'contact';
+  gameSection?: string;
 }
 
 export interface GameFieldConfig {
@@ -34,6 +39,7 @@ export interface GameItem {
   descAr: string;
   category: string;
   packages?: GamePackage[];
+  specialPackages?: GamePackage[];
   fieldConfig?: GameFieldConfig;
   discount?: number; // global percentage
   noPackagesMessage?: string;
@@ -43,6 +49,7 @@ export interface GameItem {
     color: string;
     icon?: string;
   };
+  section?: "games" | "social" | "subscriptions" | "special";
   statements?: string[];
 }
 
@@ -53,17 +60,18 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "MOBILE",
     tags: ["UC", "Top-Up", "Mobile"],
     color: "bg-[#ff5e00]",
-    image: "https://i.pinimg.com/1200x/bf/20/b1/bf20b1278bd054e85d1c429b87dfcc7a.jpg",
+    image: "https://i.pinimg.com/736x/cc/9f/70/cc9f70bb81a9589b178ccdbc86d026ef.jpg",
     desc: "Get UC, Royal Pass, and more for PUBG Mobile.",
     descAr: "احصل على الشدات وتصريح ببجي والمزيد.",
     category: "mobile",
+    section: "games",
     packages: [
-      { id: "pkg1", name: "60 UC", nameAr: "60 شدة", price: "25", image: "https://i.pinimg.com/1200x/a1/e5/5c/a1e55cd5aaf0cc7ac32525adf4ff0506.jpg" },
-      { id: "pkg2", name: "325 UC", nameAr: "325 شدة", price: "120", image: "https://i.pinimg.com/1200x/a1/e5/5c/a1e55cd5aaf0cc7ac32525adf4ff0506.jpg" },
-      { id: "pkg3", name: "660 UC", nameAr: "660 شدة", price: "230", popular: true, image: "https://i.pinimg.com/1200x/a1/e5/5c/a1e55cd5aaf0cc7ac32525adf4ff0506.jpg" },
-      { id: "pkg4", name: "1800 UC", nameAr: "1800 شدة", price: "600", image: "https://i.pinimg.com/1200x/a1/e5/5c/a1e55cd5aaf0cc7ac32525adf4ff0506.jpg" },
-      { id: "pkg5", name: "3850 UC", nameAr: "3850 شدة", price: "1200", image: "https://i.pinimg.com/1200x/a1/e5/5c/a1e55cd5aaf0cc7ac32525adf4ff0506.jpg" },
-      { id: "pkg6", name: "8100 UC", nameAr: "8100 شدة", price: "2400", image: "https://i.pinimg.com/1200x/a1/e5/5c/a1e55cd5aaf0cc7ac32525adf4ff0506.jpg" },
+      { id: "pkg1", name: "60 UC", nameAr: "60 شدة", price: "25", image: "https://i.pinimg.com/736x/9f/09/be/9f09be772fb237ac3ec61a0b824dd4f3.jpg" },
+      { id: "pkg2", name: "325 UC", nameAr: "325 شدة", price: "120", image: "https://i.pinimg.com/736x/9f/09/be/9f09be772fb237ac3ec61a0b824dd4f3.jpg" },
+      { id: "pkg3", name: "660 UC", nameAr: "660 شدة", price: "230", popular: true, image: "https://i.pinimg.com/736x/9f/09/be/9f09be772fb237ac3ec61a0b824dd4f3.jpg" },
+      { id: "pkg4", name: "1800 UC", nameAr: "1800 شدة", price: "600", image: "https://i.pinimg.com/736x/9f/09/be/9f09be772fb237ac3ec61a0b824dd4f3.jpg" },
+      { id: "pkg5", name: "3850 UC", nameAr: "3850 شدة", price: "1200", image: "https://i.pinimg.com/736x/9f/09/be/9f09be772fb237ac3ec61a0b824dd4f3.jpg" },
+      { id: "pkg6", name: "8100 UC", nameAr: "8100 شدة", price: "2400", image: "https://i.pinimg.com/736x/9f/09/be/9f09be772fb237ac3ec61a0b824dd4f3.jpg" },
     ],
     fieldConfig: {
       fields: [
@@ -74,6 +82,28 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
       chargingMethod: "Vodafone Cash / InstaPay / تحويل بنكي",
       deliveryTime: "5 - 15 دقيقة",
     },
+    specialPackages: [
+      { 
+        id: "rp-prime", 
+        name: "Prime Plus (Monthly)", 
+        nameAr: "برايم بلس (شهري)", 
+        price: "350", 
+        isSpecial: true,
+        description: "900 UC total (300 instantly + 20 daily), 10 UC daily login, exclusive shop discounts.",
+        descriptionAr: "900 شدة إجمالاً (300 فوراً + 20 يومياً)، 10 شدات تسجيل دخول، خصومات متجر حصرية.",
+        image: "https://pic.bittopup.com/apiUpload/9ac2fce8d3a6f1eca165624f8c8d2482.jpg"
+      },
+      { 
+        id: "rp-upgrade", 
+        name: "Royale Pass Upgrade", 
+        nameAr: "تطوير الرويال باس", 
+        price: "240", 
+        isSpecial: true,
+        description: "Unlock the current season Royale Pass and get elite rewards.",
+        descriptionAr: "فتح الرويال باس للموسم الحالي والحصول على جوائز النخبة.",
+        image: "https://i.pinimg.com/736x/e3/fd/7a/e3fd7ab4be31327c9e705728f423790e.jpg"
+      }
+    ],
     tutorialVideoUrl: "https://v1.pinimg.com/videos/mc/720p/28/a5/09/28a509f1b47ab7794358a0cb7339fe19.mp4",
     discount: 15,
     badge: { text: "الأكثر طلباً", color: "bg-red-600", icon: "Flame" }
@@ -84,10 +114,11 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "MOBILE",
     tags: ["CP", "Top-Up", "Mobile"],
     color: "bg-[#b084ff]",
-    image: "",
+    image: "https://i.pinimg.com/736x/26/4d/d3/264dd353d84144d032de922466b7351d.jpg",
     desc: "COD Points and Battle Pass for COD Mobile.",
     descAr: "نقاط COD وتصريح المعركة.",
     category: "mobile",
+    section: "games",
     packages: [
       { id: "pkg1", name: "80 CP", nameAr: "80 نقطة", price: "30", image: "https://i.pinimg.com/736x/25/5b/42/255b42d170bcb6be7a9306d3e7534423.jpg" },
       { id: "pkg2", name: "400 CP", nameAr: "400 نقطة", price: "140", image: "https://i.pinimg.com/736x/25/5b/42/255b42d170bcb6be7a9306d3e7534423.jpg" },
@@ -113,7 +144,7 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "PC / CONSOLE",
     tags: ["V-Bucks", "Accounts", "PC"],
     color: "bg-[#ccff00]",
-    image: "https://i.pinimg.com/1200x/c9/50/16/c950169b5759a63e05bfa25e12565f11.jpg",
+    image: "https://i.pinimg.com/736x/19/a7/a9/19a7a92b1c586cd62019b3e2066d8e18.jpg",
     desc: "V-Bucks, Battle Pass, and premium accounts.",
     descAr: "في بوكس، تصريح المعركة، وحسابات مميزة.",
     category: "pc",
@@ -132,7 +163,8 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
       chargingMethod: "Vodafone Cash / InstaPay / تحويل بنكي",
       deliveryTime: "15 - 60 دقيقة",
     },
-    tutorialVideoUrl: "https://v1.pinterest.com/videos/mc/720p/28/a5/09/28a509f1b47ab7794358a0cb7339fe19.mp4"
+    tutorialVideoUrl: "https://v1.pinterest.com/videos/mc/720p/28/a5/09/28a509f1b47ab7794358a0cb7339fe19.mp4",
+    section: "games"
   },
   {
     id: "mobile-legends",
@@ -140,10 +172,11 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "MOBILE",
     tags: ["RP", "Skins", "Mobile"],
     color: "bg-[#ff5e00]",
-    image:"https://i.pinimg.com/1200x/7f/b7/ad/7fb7ad924a18548c812fefaa352c167c.jpg",
+    image:"https://i.pinimg.com/736x/c5/14/79/c51479a765a17b8f9a9aade1359a4a27.jpg",
     desc: "Riot Points, skins, and champion bundles.",
     descAr: "جواهر وباقات أبطال.",
     category: "mobile",
+    section: "games",
     packages: [
       { id: "pkg1", name: "650 RP", price: "150", image: "https://i.pinimg.com/1200x/d0/22/50/d02250140705fc8af43e18f17c69d31e.jpg" },
       { id: "pkg2", name: "1380 RP", price: "300", popular: true, image: "https://i.pinimg.com/1200x/d0/22/50/d02250140705fc8af43e18f17c69d31e.jpg" },
@@ -165,10 +198,11 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "MOBILE",
     tags: ["Coins", "Top-Up", "Mobile", "Football"],
     color: "bg-[#002f6c]",
-    image: "https://i.pinimg.com/1200x/61/ea/f4/61eaf493cba6e992c2e32e0468d9d033.jpg",
+    image: "https://i.pinimg.com/1200x/50/3f/7f/503f7f764983f056e8db400b1ce8353f.jpg",
     desc: "Get eFootball Coins and seasonal passes.",
     descAr: "احصل على كوينز وتذاكر اللعبة الموسمية.",
     category: "mobile",
+    section: "games",
     packages: [
       { id: "pkg1", name: "100 eFootball Coins", price: "50", image: "https://i.pinimg.com/736x/0b/d8/d4/0bd8d422c8ee3a3c3610837e230d247b.jpg" },
       { id: "pkg2", name: "500 eFootball Coins", price: "240", image: "https://i.pinimg.com/736x/0b/d8/d4/0bd8d422c8ee3a3c3610837e230d247b.jpg" },
@@ -192,10 +226,11 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "MOBILE / PC",
     tags: ["Genesis Crystals", "Top-Up", "RPG"],
     color: "bg-[#ccff00]",
-    image: "https://i.pinimg.com/1200x/ad/b0/a0/adb0a01a7ed6f1b168aaa757b7c96a92.jpg",
+    image: "https://i.pinimg.com/736x/dc/7e/b0/dc7eb0c089b01b933288f090422a0c42.jpg",
     desc: "Genesis Crystals, Welkin Moon, and Battle Pass.",
     descAr: "جواهر التكوين وبطاقة الشهر والتصريح.",
     category: "mobile",
+    section: "games",
     packages: [
       { id: "pkg1", name: "60 Genesis Crystals", price: "30", image: "https://i.pinimg.com/736x/11/5b/34/115b34a5552d6c56fc1d7d1001b20800.jpg" },
       { id: "pkg2", name: "300 Genesis Crystals", price: "150", image: "https://i.pinimg.com/736x/11/5b/34/115b34a5552d6c56fc1d7d1001b20800.jpg" },
@@ -223,7 +258,29 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
       chargingInfo: ["يتم الشحن عبر UID مباشرة بدون كلمة سر", "تأكد من اختيار السيرفر الصحيح", "Welkin Moon يتم تفعيله فوراً"],
       chargingMethod: "Vodafone Cash / InstaPay",
       deliveryTime: "5 - 15 دقيقة",
-    }
+    },
+    specialPackages: [
+      { 
+        id: "welkin", 
+        name: "Blessing of the Welkin Moon", 
+        nameAr: "بركة القمر (ويلكن موون)", 
+        price: "150", 
+        isSpecial: true,
+        description: "300 Genesis Crystals instantly + 90 Primogems daily for 30 days.",
+        descriptionAr: "300 كريستالة فوراً + 90 بريموجيم يومياً لمدة 30 يوم.",
+        image: "https://i.pinimg.com/736x/8f/5e/54/8f5e54d7e2e5e8e8e8e8e8e8e8e8e8e8.jpg"
+      },
+      { 
+        id: "gnostic-hymn", 
+        name: "Gnostic Hymn (Battle Pass)", 
+        nameAr: "تطوير الباتل باس (Hymn)", 
+        price: "350", 
+        isSpecial: true,
+        description: "Unlock premium rewards for the current Battle Pass season.",
+        descriptionAr: "فتح جوائز البريميوم لموسم الباتل باس الحالي.",
+        image: "https://i.pinimg.com/736x/8f/5e/54/8f5e54d7e2e5e8e8e8e8e8e8e8e8e8e8.jpg"
+      }
+    ]
   },
   {
     id: "free-fire",
@@ -231,10 +288,11 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "MOBILE",
     tags: ["Diamonds", "Top-Up", "Mobile"],
     color: "bg-[#ff5e00]",
-    image: "https://i.pinimg.com/736x/73/fa/a6/73faa665f3318eb7b7b2d0a25fa31a43.jpg",
+    image: "https://i.pinimg.com/736x/fb/d6/f2/fbd6f2a6d69992ab81c6197b7c4ae0ee.jpg",
     desc: "Diamonds and membership cards for Free Fire.",
     descAr: "جواهر وبطاقات اشتراك لعبة فري فاير.",
     category: "mobile",
+    section: "games",
     packages: [
       { id: "pkg1", name: "100 Diamonds", price: "20", image: "https://i.pinimg.com/736x/f3/7d/21/f37d2191d9bc1cd979cb742b00d5ffae.jpg" },
       { id: "pkg2", name: "310 Diamonds", price: "55", image: "https://i.pinimg.com/736x/f3/7d/21/f37d2191d9bc1cd979cb742b00d5ffae.jpg" },
@@ -250,6 +308,48 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
       chargingMethod: "Vodafone Cash / InstaPay",
       deliveryTime: "1 - 10 دقائق",
     },
+    specialPackages: [
+      { 
+        id: "ff-monthly", 
+        name: "Monthly Membership", 
+        nameAr: "عضوية شهرية", 
+        price: "350", 
+        isSpecial: true,
+        description: "6000 Diamonds Total (500 Instantly + 70 Daily + extras), lasts 30 days.",
+        descriptionAr: "6000 جوهرة إجمالاً (500 فوراً + 70 يومياً + إضافات)، لمدة 30 يوم.",
+        image: "https://i.pinimg.com/736x/81/03/12/81031275366815a9bce52342af229493.jpg"
+      },
+      { 
+        id: "ff-weekly", 
+        name: "Weekly Membership", 
+        nameAr: "عضوية أسبوعية", 
+        price: "80", 
+        isSpecial: true,
+        description: "450 Diamonds Total (100 Instantly + 50 Daily), lasts 7 days.",
+        descriptionAr: "450 جوهرة إجمالاً (100 فوراً + 50 يومياً)، لمدة 7 أيام.",
+        image: "https://i.pinimg.com/736x/fd/ed/80/fded803e7bc28704c5f853a1a3136b37.jpg"
+      },
+      { 
+        id: "ff-weekly-lite", 
+        name: "Weekly Membership Lite", 
+        nameAr: "عضوية أسبوعية مخففة", 
+        price: "45", 
+        isSpecial: true,
+        description: "Economy weekly option with balanced rewards.",
+        descriptionAr: "خيار اقتصادي أسبوعي بجوائز متوازنة.",
+        image: "https://i.pinimg.com/736x/59/d2/29/59d229e5ed79393ca20efb517c65ec13.jpg"
+      },
+      { 
+        id: "ff-fire-pass", 
+        name: "Fire Pass", 
+        nameAr: "فاير باس", 
+        price: "160", 
+        isSpecial: true,
+        description: "Unlock seasonal Fire Pass rewards and skins.",
+        descriptionAr: "فتح جوائز وسكنات الفاير باس الموسمي.",
+        image: "https://i.pinimg.com/736x/4f/4f/cb/4f4fcbea42cbe62eb9e47aef2af5a3d2.jpg"
+      }
+    ],
     tutorialVideoUrl: "https://v1.pinterest.com/videos/mc/720p/28/a5/09/28a509f1b47ab7794358a0cb7339fe19.mp4",
     discount: 20,
     badge: { text: "عرض الصيف", color: "bg-yellow-500", icon: "Star" }
@@ -260,7 +360,7 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "PC",
     tags: ["VP", "Skins", "FPS"],
     color: "bg-[#b084ff]",
-    image: "https://i.pinimg.com/1200x/4d/df/df/4ddfdf50854d7aa373dac53dfe0b97c4.jpg",
+    image: "https://i.pinimg.com/736x/59/f8/86/59f886f0dcf856b2e98eb88c6f4fe661.jpg",
     desc: "Valorant Points and premium skin bundles.",
     descAr: "نقاط فالورانت وحزم الأسلحة المميزة.",
     category: "pc",
@@ -293,7 +393,8 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
       chargingInfo: ["يتم الشحن عبر Riot ID", "تأكد من السيرفر الصحيح"],
       chargingMethod: "Vodafone Cash / InstaPay",
       deliveryTime: "10 - 30 دقيقة",
-    }
+    },
+    section: "games"
   },
   {
     id: "roblox",
@@ -301,10 +402,11 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "ALL PLATFORMS",
     tags: ["Robux", "Top-Up", "Kids"],
     color: "bg-[#ccff00]",
-    image: "https://i.pinimg.com/1200x/3c/3f/5b/3c3f5b9a226134d49386a2ed6c087d18.jpg",
+    image: "https://i.pinimg.com/736x/3f/d9/4f/3fd94f4396a61a3b603a085e17bd2262.jpg",
     desc: "Robux and Premium subscriptions.",
     descAr: "روبوكس واشتراكات لعب مميزة.",
     category: "mobile",
+    section: "games",
     packages: [
       { id: "pkg1", name: "400 Robux", price: "120", image: "https://i.pinimg.com/736x/ff/0d/d4/ff0dd41f3a2b13c7f098be411259a264.jpg" },
       { id: "pkg2", name: "800 Robux", price: "230", popular: true, image: "https://i.pinimg.com/736x/ff/0d/d4/ff0dd41f3a2b13c7f098be411259a264.jpg" },
@@ -326,10 +428,11 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "MOBILE",
     tags: ["Gems", "Top-Up", "Strategy"],
     color: "bg-[#ff5e00]",
-    image: "https://i.pinimg.com/1200x/54/3f/2c/543f2c6a86555b28c5e5a536bce250da.jpg",
+    image: "https://i.pinimg.com/736x/86/53/4c/86534c26009d0f7f8fd25fa195baa00c.jpg",
     desc: "Gems and Gold Pass for Clash of Clans.",
     descAr: "جواهر وبطاقة السيزون الذهبية للعبة كلاش.",
     category: "mobile",
+    section: "games",
     packages: [
       { id: "pkg1", name: "80 Gems", price: "25", image: "https://i.pinimg.com/736x/f1/0a/d8/f10ad873ddc910a301dc46d835d8d762.jpg" },
       { id: "pkg2", name: "500 Gems", price: "120", image: "https://i.pinimg.com/736x/f1/0a/d8/f10ad873ddc910a301dc46d835d8d762.jpg" },
@@ -352,7 +455,7 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "PC / CONSOLE",
     tags: ["FIFA Points", "Coins", "Sports"],
     color: "bg-[#b084ff]",
-    image: "https://i.pinimg.com/736x/62/2d/ae/622daecf117deb935b16e142c2d6b549.jpg",
+    image: "https://i.pinimg.com/736x/9e/e8/4a/9ee84ac645044402290fdb4945de89bd.jpg",
     desc: "FIFA Points and coin packages.",
     descAr: "نقاط فيفا وحزم الكوينز المتنوعة.",
     category: "pc",
@@ -370,7 +473,8 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
       chargingInfo: ["يتم الشحن عبر حساب EA مباشرة", "تأكد من ربط المنصة الصحيحة بحسابك"],
       chargingMethod: "Vodafone Cash / InstaPay / تحويل بنكي",
       deliveryTime: "30 - 60 دقيقة",
-    }
+    },
+    section: "games"
   },
   {
     id: "minecraft",
@@ -378,7 +482,7 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     cat: "ALL PLATFORMS",
     tags: ["Minecoins", "Accounts", "Sandbox"],
     color: "bg-[#ccff00]",
-    image: "https://i.pinimg.com/736x/46/31/2b/46312bd881d791e50cc6a5577ebe2890.jpg",
+    image: "https://i.pinimg.com/736x/e5/7a/1a/e57a1adbbb8396006c9f84bd7ffa6b01.jpg",
     desc: "Minecoins, Realms, and premium accounts.",
     descAr: "ماين كوينز وحسابات ماينكرافت.",
     category: "pc",
@@ -396,7 +500,8 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
       chargingInfo: ["يتم إرسال الكود عبر واتساب", "تأكد من اختيار النسخة الصحيحة"],
       chargingMethod: "Vodafone Cash / InstaPay",
       deliveryTime: "10 - 30 دقيقة",
-    }
+    },
+    section: "games"
   },
   {
     id: "test-arabic-game",
@@ -408,6 +513,73 @@ export const INITIAL_GAMES_DATA: GameItem[] = [
     desc: "Test game to verify Arabic slugs.",
     descAr: "لعبة تجريبية للتأكد من عمل الروابط العربية.",
     category: "mobile",
+    section: "games",
     discount: 0
-  }
+  },
+  {
+    id: "netflix-sub",
+    name: "Netflix",
+    cat: "SUBSCRIPTIONS",
+    tags: ["Streaming", "4K", "Netflix"],
+    color: "bg-red-600",
+    image: "https://i.pinimg.com/736x/ea/60/e2/ea60e224dd6d009926b751998e011154.jpg",
+    desc: "Netflix Premium Account - 4K UHD + HDR.",
+    descAr: "اشتراك نيتفليكس بريميوم - جودة 4K UHD.",
+    category: "cards",
+    section: "subscriptions",
+    packages: [
+      { id: "net1", name: "1 Month (Shared)", nameAr: "شهر (شاشة مشتركة)", price: "120" },
+      { id: "net2", name: "1 Month (Private)", nameAr: "شهر (حساب كامل)", price: "450" },
+    ],
+    fieldConfig: {
+      fields: [{ key: "email", label: "Email", placeholder: "Email for delivery", required: true }],
+      chargingInfo: ["يتم إرسال بيانات الحساب عبر الواتساب", "ضمان كامل لفترة الاشتراك"],
+      chargingMethod: "Instant Delivery",
+      deliveryTime: "5 - 30 دقيقة"
+    }
+  },
+  {
+    id: "tiktok-followers",
+    name: "TikTok ",
+    cat: "SOCIAL SERVICES",
+    tags: ["TikTok", "Followers", "Social"],
+    color: "bg-[#b084ff]",
+    image: "https://i.pinimg.com/1200x/d4/38/0a/d4380ac8949236f9e3bcc9ccd8039684.jpg",
+    desc: "High quality TikTok followers with refill guarantee.",
+    descAr: "متابعين تيك توك بجودة عالية مع ضمان التعويض.",
+    category: "mobile",
+    section: "social",
+    packages: [
+      { id: "tk1", name: "1000 Followers", nameAr: "1000 متابع", price: "50" },
+      { id: "tk2", name: "5000 Followers", nameAr: "5000 متابع", price: "200" },
+    ],
+    fieldConfig: {
+      fields: [{ key: "username", label: "Username/Link", placeholder: "@username or profile link", required: true }],
+      chargingInfo: ["تأكد أن الحساب عام (Public) وليس خاصاً", "البدء فوري بعد التأكيد"],
+      chargingMethod: "Direct Boost",
+      deliveryTime: "1 - 24 ساعة"
+    }
+  },
+  {
+    id: "special-design",
+    name: "Custom Logo Design",
+    cat: "SPECIAL SERVICES",
+    tags: ["Design", "Branding", "Special"],
+    color: "bg-[#ccff00]",
+    image:"https://i.pinimg.com/736x/28/36/ed/2836ed60aa938a17992f5212f9a0c416.jpg",
+    desc: "Professional custom logo design for your brand.",
+    descAr: "تصميم شعار احترافي خاص لعلامتك التجارية.",
+    category: "pc",
+    section: "special",
+    packages: [
+      { id: "des1", name: "Basic Logo", nameAr: "شعار بسيط", price: "500" },
+      { id: "des2", name: "Premium Branding", nameAr: "هوية كاملة", price: "2500" },
+    ],
+    fieldConfig: {
+      fields: [{ key: "details", label: "Project Details", placeholder: "Describe your vision", required: true }],
+      chargingInfo: ["سيتم التواصل معك عبر الواتساب لمناقشة التفاصيل", "عدد تعديلات محدود حسب الباقة"],
+      chargingMethod: "Custom Service",
+      deliveryTime: "2 - 5 أيام"
+    }
+  },
 ];

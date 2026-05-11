@@ -28,7 +28,7 @@ const ARAB_COUNTRIES = [
 
 import { useGames } from "@/components/ControlledChaos/GamesContext";
 import { useSettings } from "@/components/ControlledChaos/SettingsContext";
-import { useCoupons } from "@/components/ControlledChaos/CouponContext";
+import { useCoupons, Coupon } from "@/components/ControlledChaos/CouponContext";
 import { useAdminStatus } from "@/components/ControlledChaos/AdminStatusContext";
 import { useAdminFinance } from "@/components/ControlledChaos/AdminFinanceContext";
 import { useNotifications } from "@/components/ControlledChaos/NotificationContext";
@@ -36,6 +36,7 @@ import { useOrders, OrderStatus, Order } from "@/components/ControlledChaos/Orde
 import { ShieldAlert, KeyRound, Check, X, Send, ImagePlus, Image, Eye, AlertTriangle, User, Calendar, ExternalLink, ArrowLeft, Gamepad2, Plus, LogOut, Edit, Trash2, Settings, Ticket, Copy, Star, Info, Play, Video, Users, DollarSign, TrendingUp, Activity, ShoppingBag, Package, Search, Filter, Flame, Trophy, Sparkles, BellOff, Bell, LayoutDashboard, Wallet, LayoutGrid, ClipboardList, BellRing, Megaphone, CheckCircle2, Edit3, Maximize2, Clock, Share2, MessageSquare, PlusCircle, Tag, Globe } from "lucide-react";
 import { CommunityChat } from "@/components/ControlledChaos/CommunityChat";
 import { GlobalStyles } from "@/components/ControlledChaos/GlobalStyles";
+import { AdminGuide } from "@/components/ControlledChaos/AdminGuide";
 import { useWallet, GemPackage } from "@/components/ControlledChaos/WalletContext";
 import { useMonthlyStore } from "@/components/ControlledChaos/MonthlyStoreContext";
 
@@ -123,7 +124,7 @@ export default function AdminDashboard() {
   const pendingOrdersCount = orders.filter(o => o.status === 'pending').length;
   const { addNotification } = useNotifications();
   const { createGiftCode, gemPackages, addGemPackage, deleteGemPackage, updateGemPackage, addGemsToUser } = useWallet();
-  const { probabilities: monthlyProbs, setProbabilityConfig, activeGames: monthlyGames, isOpen: isMonthlyOpen } = useMonthlyStore();
+  const { probabilities: monthlyProbs, setProbabilityConfig, activeGames: monthlyGames, isEventActive, setEventActive, resetEvent, setActiveGames } = useMonthlyStore();
   const pendingPostsCount = posts.filter(p => p.status === 'pending').length;
   const pendingComplaintsCount = complaints.filter(c => c.status === 'pending').length;
 
@@ -164,7 +165,7 @@ export default function AdminDashboard() {
     }
 
     if (copyOnly) {
-      window.alert(`تم تفعيل ونسخ الكود: ${codeStr} بقيمة ${giftCodeAmount} جوهرة.`);
+      addNotification(lang === 'ar' ? "تم النسخ" : "Copied", `تم تفعيل ونسخ الكود: ${codeStr} بقيمة ${giftCodeAmount} جوهرة.`, "success");
     } else {
       publishDevPost({
         title: "🎁 كود هدايا جديد!",
@@ -172,7 +173,7 @@ export default function AdminDashboard() {
         images: [],
         giftCode: codeStr
       } as any);
-      window.alert(`تم الانتهاء: الكود ${codeStr} نُسخ ونُشر كموضوع على مجتمع AL LORD!`);
+      addNotification(lang === 'ar' ? "تم النشر" : "Published", `تم الانتهاء: الكود ${codeStr} نُسخ ونُشر كموضوع على مجتمع AL LORD!`, "success");
     }
   };
 
@@ -235,6 +236,16 @@ export default function AdminDashboard() {
   const [selectedComplaintImage, setSelectedComplaintImage] = useState<string | null>(null);
   const [selectedOrderScreenshot, setSelectedOrderScreenshot] = useState<string | null>(null);
 
+  // Coupon States
+  const [editingCouponId, setEditingCouponId] = useState<string | null>(null);
+  const [couponForm, setCouponForm] = useState<Omit<Coupon, 'id'>>({
+    code: "",
+    discount: 0,
+    type: "percentage",
+    expiryDate: "",
+    isActive: true
+  });
+
   // CRM States
   const [crmRatingFilter, setCrmRatingFilter] = useState("ALL");
   const [crmSearchTerm, setCrmSearchTerm] = useState("");
@@ -244,6 +255,7 @@ export default function AdminDashboard() {
   const [orderStatusFilter, setOrderStatusFilter] = useState<"ALL" | OrderStatus>("ALL");
   const [orderUpdateNote, setOrderUpdateNote] = useState("");
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [orderProofImage, setOrderProofImage] = useState<string | null>(null);
 
   // Games states
   const [editingGameId, setEditingGameId] = useState<string | null>(null);
@@ -260,11 +272,16 @@ export default function AdminDashboard() {
     statements: [] as string[]
   });
   const [packagesForm, setPackagesForm] = useState<any[]>([]);
+  const [specialPackagesForm, setSpecialPackagesForm] = useState<any[]>([]);
   const [fieldsForm, setFieldsForm] = useState<any[]>([]);
   
   // Sub-states for nested items within Game Form
   const [editingPkgIdx, setEditingPkgIdx] = useState<number | null>(null);
-  const [newPkgInGame, setNewPkgInGame] = useState({ name: "", nameAr: "", price: "", image: "", popular: false });
+  const [newPkgInGame, setNewPkgInGame] = useState<any>({ name: "", nameAr: "", price: "", image: "", popular: false, paymentMethod: "gems", gameSection: "" });
+  
+  const [editingSpecialPkgIdx, setEditingSpecialPkgIdx] = useState<number | null>(null);
+  const [newSpecialPkgInGame, setNewSpecialPkgInGame] = useState<any>({ name: "", nameAr: "", price: "", image: "", popular: false, paymentMethod: "contact" });
+  
   const [newFieldInGame, setNewFieldInGame] = useState({ key: "", label: "", placeholder: "", required: true });
 
   const pendingPosts = posts.filter(p => p.status === "pending");
@@ -346,6 +363,7 @@ export default function AdminDashboard() {
       statements: game.statements || []
     });
     setPackagesForm(game.packages || []);
+    setSpecialPackagesForm(game.specialPackages || []);
     setFieldsForm(game.fieldConfig?.fields || []);
     setEditingGameId(gameId);
     setAddingGame(false);
@@ -385,6 +403,7 @@ export default function AdminDashboard() {
       ...newGameForm,
       tags: newGameForm.tags.split(",").map(t => t.trim()).filter(t => t),
       packages: packagesForm,
+      specialPackages: specialPackagesForm,
       fieldConfig: {
         fields: fieldsForm,
         chargingInfo: newGameForm.chargingInfo,
@@ -450,6 +469,12 @@ export default function AdminDashboard() {
   }
 
   const renderTabContent = () => {
+    const filteredGamesList = games.filter(g =>
+      g.name.toLowerCase().includes(gameSearchTerm.toLowerCase()) ||
+      g.nameAr?.toLowerCase().includes(gameSearchTerm.toLowerCase()) ||
+      g.category.toLowerCase().includes(gameSearchTerm.toLowerCase())
+    );
+
     switch (activeTab) {
       case "orders":
         const filteredOrders = orders
@@ -592,26 +617,67 @@ export default function AdminDashboard() {
                        <div className="flex flex-col gap-2">
                           <div className="text-[10px] font-black uppercase opacity-50 mb-1">{t("Status Control", "التحكم بالحالة")}</div>
                           {editingOrderId === order.id ? (
-                            <div className="space-y-2">
-                              <textarea
-                                value={orderUpdateNote}
-                                onChange={(e) => setOrderUpdateNote(e.target.value)}
-                                placeholder={t("Internal Note...", "ملاحظة داخلية...")}
-                                className="w-full text-[10px] p-2 border border-black focus:outline-none"
-                              />
-                              <div className="grid grid-cols-2 gap-1">
-                                <button onClick={() => { 
-                                  updateOrderStatus(order.id, 'done', orderUpdateNote); 
-                                  if (order.gameId === "GEMS_TOPUP" && order.fields?.gems_amount) {
-                                    addGemsToUser(order.fields.user_id || order.userId, parseInt(order.fields.gems_amount), `شحن جواهر من الطلب ${order.id}`);
-                                  }
-                                  setEditingOrderId(null); 
-                                  setOrderUpdateNote(""); 
-                                }} className="bg-green-500 text-white text-[8px] font-black py-1.5 uppercase hover:bg-black transition-colors">{t("Accept", "قبول")}</button>
-                                <button onClick={() => { updateOrderStatus(order.id, 'rejected', orderUpdateNote); setEditingOrderId(null); setOrderUpdateNote(""); }} className="bg-red-500 text-white text-[8px] font-black py-1.5 uppercase hover:bg-black transition-colors">{t("Reject", "رفض")}</button>
-                                <button onClick={() => { updateOrderStatus(order.id, 'processing', orderUpdateNote); setEditingOrderId(null); setOrderUpdateNote(""); }} className="bg-blue-500 text-white text-[8px] font-black py-1.5 uppercase hover:bg-black transition-colors col-span-2">{t("Process", "تنفيذ")}</button>
-                                <button onClick={() => setEditingOrderId(null)} className="bg-white border border-black text-[8px] font-black py-1.5 uppercase hover:bg-black/5 transition-colors col-span-2">{t("Cancel", "إلغاء")}</button>
-                              </div>
+                            <div className="space-y-3">
+                                <textarea
+                                  value={orderUpdateNote}
+                                  onChange={(e) => setOrderUpdateNote(e.target.value)}
+                                  placeholder={t("Internal Note...", "ملاحظة داخلية...")}
+                                  className="w-full text-[10px] p-2 border border-black focus:outline-none"
+                                />
+                                
+                                <div className="flex flex-col gap-2 p-2 bg-black/5 border-2 border-black border-dashed">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-[9px] font-black uppercase opacity-50">{t("Proof Screenshot", "لقطة شاشة الإثبات")}</span>
+                                    {orderProofImage && (
+                                      <button onClick={() => setOrderProofImage(null)} className="text-red-500 hover:scale-110 transition-transform">
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                  
+                                  {orderProofImage ? (
+                                    <div className="relative group aspect-video w-full border-2 border-black overflow-hidden bg-black">
+                                      <img src={orderProofImage} className="w-full h-full object-contain" />
+                                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <Eye onClick={() => setSelectedOrderScreenshot(orderProofImage)} className="w-5 h-5 text-white cursor-pointer" />
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <label className="flex flex-col items-center justify-center py-4 bg-white border-2 border-black border-dotted cursor-pointer hover:bg-black/5 transition-colors">
+                                      <ImagePlus className="w-6 h-6 mb-1 opacity-40" />
+                                      <span className="text-[8px] font-black uppercase opacity-40">{t("Upload Screenshot", "ارفع سكرين الشحن")}</span>
+                                      <input 
+                                        type="file" 
+                                        accept="image/*" 
+                                        className="hidden" 
+                                        onChange={(e) => {
+                                          if (e.target.files && e.target.files[0]) {
+                                            const reader = new FileReader();
+                                            reader.onload = (ev) => {
+                                              if (ev.target?.result) setOrderProofImage(ev.target.result as string);
+                                            };
+                                            reader.readAsDataURL(e.target.files[0]);
+                                          }
+                                        }}
+                                      />
+                                    </label>
+                                  )}
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-1">
+                                  <button onClick={() => { 
+                                    updateOrderStatus(order.id, 'done', orderUpdateNote, orderProofImage || undefined); 
+                                    if (order.gameId === "GEMS_TOPUP" && order.fields?.gems_amount) {
+                                      addGemsToUser(order.fields.user_id || order.userId, parseInt(order.fields.gems_amount), `شحن جواهر من الطلب ${order.id}`);
+                                    }
+                                    setEditingOrderId(null); 
+                                    setOrderUpdateNote(""); 
+                                    setOrderProofImage(null);
+                                  }} className="bg-green-500 text-white text-[8px] font-black py-1.5 uppercase hover:bg-black transition-colors">{t("Accept", "قبول")}</button>
+                                  <button onClick={() => { updateOrderStatus(order.id, 'rejected', orderUpdateNote, orderProofImage || undefined); setEditingOrderId(null); setOrderUpdateNote(""); setOrderProofImage(null); }} className="bg-red-500 text-white text-[8px] font-black py-1.5 uppercase hover:bg-black transition-colors">{t("Reject", "رفض")}</button>
+                                  <button onClick={() => { updateOrderStatus(order.id, 'processing', orderUpdateNote, orderProofImage || undefined); setEditingOrderId(null); setOrderUpdateNote(""); setOrderProofImage(null); }} className="bg-blue-500 text-white text-[8px] font-black py-1.5 uppercase hover:bg-black transition-colors col-span-2">{t("Process", "تنفيذ")}</button>
+                                  <button onClick={() => { setEditingOrderId(null); setOrderProofImage(null); }} className="bg-white border border-black text-[8px] font-black py-1.5 uppercase hover:bg-black/5 transition-colors col-span-2">{t("Cancel", "إلغاء")}</button>
+                                </div>
                             </div>
                           ) : (
                             <div className="flex flex-col gap-1.5">
@@ -643,292 +709,437 @@ export default function AdminDashboard() {
         if (addingGame || editingGameId) {
           return (
             <div className="animate-in fade-in slide-in-from-right-4 duration-500" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-              <div className="flex items-center gap-4 mb-8 border-b-8 border-black pb-6">
-                <button 
+              {/* ── Header Bar ── */}
+              <div className="flex items-center gap-4 mb-8 pb-6 border-b-4 border-black">
+                <button
                   onClick={() => { setAddingGame(false); setEditingGameId(null); }}
-                  className="w-12 h-12 bg-white flex items-center justify-center border-4 border-black hover:bg-black hover:text-white transition-colors shadow-[4px_4px_0px_#000] active:translate-y-1 active:shadow-none"
+                  className="w-11 h-11 bg-white border-4 border-black flex items-center justify-center hover:bg-black hover:text-white transition-colors shadow-[3px_3px_0px_#000] active:shadow-none active:translate-x-px active:translate-y-px shrink-0"
                 >
-                  <ArrowLeft className="w-6 h-6" />
+                  <ArrowLeft className="w-5 h-5" />
                 </button>
-                <div>
-                   <h3 className="text-3xl font-black uppercase leading-none">{addingGame ? t("Register New Product", "إضافة منتج جديد") : t("Refine Product Details", "تعديل بيانات المنتج")}</h3>
-                   <p className="text-sm font-bold opacity-50 uppercase tracking-widest mt-1">{t("Master Database Entry", "إدخال قاعدة البيانات الرئيسية")}</p>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-3">
+                    <span className={`text-[9px] font-black uppercase px-2 py-0.5 border-2 border-black ${addingGame ? 'bg-[#ccff00] text-black' : 'bg-[#ff5e00] text-white'}`}>
+                      {addingGame ? t('NEW','جديد') : t('EDIT','تعديل')}
+                    </span>
+                    <h3 className="text-2xl md:text-3xl font-black uppercase leading-none truncate">
+                      {addingGame ? t('Add New Product','إضافة منتج جديد') : t('Edit Product','تعديل المنتج')}
+                    </h3>
+                  </div>
+                  <p className="text-[10px] font-bold uppercase opacity-40 tracking-widest mt-1">{t('All changes are live after saving','جميع التغييرات تصبح مباشرة بعد الحفظ')}</p>
                 </div>
+                <button
+                  onClick={saveGame}
+                  className="hidden md:flex items-center gap-2 px-6 py-3 bg-black text-[#ccff00] font-black uppercase text-sm border-4 border-black hover:bg-[#ccff00] hover:text-black transition-all shadow-[4px_4px_0px_rgba(0,0,0,0.3)] active:shadow-none active:translate-x-px active:translate-y-px"
+                >
+                  <Check className="w-4 h-4" /> {addingGame ? t('Publish','نشر') : t('Save','حفظ')}
+                </button>
               </div>
 
-              <div className="border-8 border-black p-8 bg-[#f0f0f0] shadow-[12px_12px_0px_#000] relative">
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
-                    {/* Column 1: Identity & Visuals */}
-                    <div className="space-y-8">
-                       <div className="bg-white border-4 border-black p-6 shadow-[6px_6px_0px_#000]">
-                          <h4 className="text-sm font-black uppercase mb-6 flex items-center gap-2"> <LayoutGrid className="w-4 h-4" /> {t("Basic Identity", "الهوية البصرية والأساسية")}</h4>
-                          <div className="space-y-4">
-                             <div>
-                                <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Product ID (Slug)", "معرف المنتج (Slug)")}</label>
-                                <input value={newGameForm.id} onChange={e => setNewGameForm({...newGameForm, id: e.target.value})} className="w-full border-4 border-black p-3 font-bold text-sm bg-gray-50 focus:bg-white outline-none" placeholder="pubg-mobile" />
-                             </div>
-                             <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                   <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Name (EN)", "الاسم (EN)")}</label>
-                                   <input value={newGameForm.name} onChange={e => setNewGameForm({...newGameForm, name: e.target.value})} className="w-full border-4 border-black p-3 font-bold text-sm" />
-                                </div>
-                                <div>
-                                   <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Name (AR)", "الاسم (AR)")}</label>
-                                   <input value={newGameForm.nameAr} onChange={e => setNewGameForm({...newGameForm, nameAr: e.target.value})} className="w-full border-4 border-black p-3 font-bold text-sm text-right" dir="rtl" />
-                                </div>
-                             </div>
-                             <div>
-                                <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Cover Image URL", "رابط صورة الغلاف")}</label>
-                                <input value={newGameForm.image} onChange={e => setNewGameForm({...newGameForm, image: e.target.value})} className="w-full border-4 border-black p-3 font-bold text-sm" placeholder="https://..." />
-                             </div>
-                             <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                   <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Platform", "المنصة")}</label>
-                                   <select value={newGameForm.category} onChange={e => setNewGameForm({...newGameForm, category: e.target.value})} className="w-full border-4 border-black p-3 font-black text-xs bg-white uppercase">
-                                      <option value="mobile">Mobile</option>
-                                      <option value="pc">PC / Console</option>
-                                      <option value="cards">Gift Cards</option>
-                                   </select>
-                                </div>
-                                <div>
-                                   <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Theme Color", "اللون المميز")}</label>
-                                   <select value={newGameForm.color} onChange={e => setNewGameForm({...newGameForm, color: e.target.value})} className="w-full border-4 border-black p-3 font-black text-xs bg-white uppercase">
-                                      <option value="bg-[#ff5e00]">Orange</option>
-                                      <option value="bg-[#b084ff]">Purple</option>
-                                      <option value="bg-[#ccff00]">Lime</option>
-                                      <option value="bg-[#002f6c]">Dark Blue</option>
-                                      <option value="bg-red-600">Blood Red</option>
-                                   </select>
-                                </div>
-                             </div>
-                          </div>
-                       </div>
+              {/* ── Form Grid ── */}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
 
-                       <div className="bg-white border-4 border-black p-6 shadow-[6px_6px_0px_#000]">
-                          <h4 className="text-sm font-black uppercase mb-6 flex items-center gap-2"> <Info className="w-4 h-4" /> {t("Marketing & Info", "التسويق والبيانات")}</h4>
-                          <div className="space-y-4">
-                             <div>
-                                <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Search Tags", "الكلمات الدلالية")}</label>
-                                <input value={newGameForm.tags} onChange={e => setNewGameForm({...newGameForm, tags: e.target.value})} className="w-full border-4 border-black p-3 font-bold text-xs" placeholder="UC, Mobile, Fast" />
-                             </div>
-                             <div>
-                                <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Description (AR)", "الوصف (AR)")}</label>
-                                <textarea value={newGameForm.descAr} onChange={e => setNewGameForm({...newGameForm, descAr: e.target.value})} rows={2} className="w-full border-4 border-black p-3 font-bold text-xs text-right" dir="rtl" />
-                             </div>
-                             <div className="p-4 border-4 border-black bg-black text-white">
-                                <label className="block text-[10px] font-black uppercase mb-2 text-[var(--c-lime)]">{t("Promo Badge", "بادج ترويجي")}</label>
-                                <div className="flex gap-2">
-                                   <input value={newGameForm.badge?.text} onChange={e => setNewGameForm({...newGameForm, badge: {...newGameForm.badge!, text: e.target.value}})} className="flex-1 bg-white/10 border-2 border-white/20 p-2 text-white font-bold text-xs outline-none focus:border-[var(--c-lime)]" placeholder="HOT" />
-                                   <select value={newGameForm.badge?.color} onChange={e => setNewGameForm({...newGameForm, badge: {...newGameForm.badge!, color: e.target.value}})} className="bg-white/10 border-2 border-white/20 p-2 text-white font-black text-[10px] uppercase">
-                                      <option value="bg-red-600">Red</option>
-                                      <option value="bg-blue-600">Blue</option>
-                                      <option value="bg-yellow-500">Gold</option>
-                                   </select>
-                                </div>
-                             </div>
-                          </div>
-                       </div>
+                {/* ─── Col 1: Identity ─── */}
+                <div className="space-y-6">
+
+                  {/* Identity Card */}
+                  <div className="bg-white border-4 border-black shadow-[6px_6px_0px_#000]">
+                    <div className="bg-black px-4 py-2 flex items-center gap-2">
+                      <LayoutGrid className="w-3.5 h-3.5 text-[#ccff00]" />
+                      <span className="text-[10px] font-black uppercase text-white tracking-widest">{t('Basic Identity','الهوية الأساسية')}</span>
                     </div>
+                    <div className="p-5 space-y-4">
+                      <div>
+                        <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t('Product ID (Slug)','معرف المنتج')}</label>
+                        <input value={newGameForm.id} onChange={e => setNewGameForm({...newGameForm, id: e.target.value})} className="w-full border-2 border-black p-2.5 font-mono text-sm bg-gray-50 focus:bg-white focus:border-[#ff5e00] outline-none transition-colors" placeholder="pubg-mobile" />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-black uppercase mb-1 opacity-50">Name (EN)</label>
+                          <input value={newGameForm.name} onChange={e => setNewGameForm({...newGameForm, name: e.target.value})} className="w-full border-2 border-black p-2.5 font-bold text-sm focus:border-[#ff5e00] outline-none transition-colors" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black uppercase mb-1 opacity-50">الاسم (AR)</label>
+                          <input value={newGameForm.nameAr} onChange={e => setNewGameForm({...newGameForm, nameAr: e.target.value})} className="w-full border-2 border-black p-2.5 font-bold text-sm text-right focus:border-[#ff5e00] outline-none transition-colors" dir="rtl" />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t('Cover Image URL','رابط صورة الغلاف')}</label>
+                        <div className="flex gap-2">
+                          <input value={newGameForm.image} onChange={e => setNewGameForm({...newGameForm, image: e.target.value})} className="flex-1 border-2 border-black p-2.5 font-bold text-xs focus:border-[#ff5e00] outline-none transition-colors" placeholder="https://..." />
+                          {newGameForm.image && <img src={newGameForm.image} className="w-10 h-10 object-cover border-2 border-black shrink-0" onError={e => (e.currentTarget.style.display='none')} />}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t('Platform','المنصة')}</label>
+                          <select value={newGameForm.category} onChange={e => setNewGameForm({...newGameForm, category: e.target.value})} className="w-full border-2 border-black p-2.5 font-black text-xs bg-white uppercase focus:border-[#ff5e00] outline-none">
+                            <option value="mobile">Mobile</option>
+                            <option value="pc">PC / Console</option>
+                            <option value="cards">Gift Cards</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t('Theme','اللون')}</label>
+                          <select value={newGameForm.color} onChange={e => setNewGameForm({...newGameForm, color: e.target.value})} className="w-full border-2 border-black p-2.5 font-black text-xs bg-white uppercase focus:border-[#ff5e00] outline-none">
+                            <option value="bg-[#ff5e00]">🟠 Orange</option>
+                            <option value="bg-[#b084ff]">🟣 Purple</option>
+                            <option value="bg-[#ccff00]">🟡 Lime</option>
+                            <option value="bg-[#002f6c]">🔵 Dark Blue</option>
+                            <option value="bg-red-600">🔴 Red</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
 
-                    {/* Column 2: Package Management */}
-                    <div className="bg-white border-4 border-black p-6 shadow-[6px_6px_0px_#000] flex flex-col">
-                       <h4 className="text-sm font-black uppercase mb-6 flex items-center gap-2"> <Package className="w-4 h-4" /> {t("Package Management", "إدارة الباقات")}</h4>
-                       
-                       <div className="bg-gray-100 p-4 border-4 border-black mb-6">
-                          <p className="text-[10px] font-black uppercase mb-4 opacity-50">{editingPkgIdx !== null ? t("Edit Package", "تعديل باقة") : t("Quick Add Package", "إضافة باقة سريعة")}</p>
+                  {/* Marketing Card */}
+                  <div className="bg-white border-4 border-black shadow-[6px_6px_0px_#000]">
+                    <div className="bg-[#ff5e00] px-4 py-2 flex items-center gap-2">
+                      <Info className="w-3.5 h-3.5 text-white" />
+                      <span className="text-[10px] font-black uppercase text-white tracking-widest">{t('Marketing & Info','التسويق والبيانات')}</span>
+                    </div>
+                    <div className="p-5 space-y-4">
+                      <div>
+                        <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t('Search Tags','الكلمات الدلالية')}</label>
+                        <input value={newGameForm.tags} onChange={e => setNewGameForm({...newGameForm, tags: e.target.value})} className="w-full border-2 border-black p-2.5 font-bold text-xs focus:border-[#ff5e00] outline-none transition-colors" placeholder="UC, Mobile, Fast" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t('Description (AR)','الوصف بالعربي')}</label>
+                        <textarea value={newGameForm.descAr} onChange={e => setNewGameForm({...newGameForm, descAr: e.target.value})} rows={2} className="w-full border-2 border-black p-2.5 font-bold text-xs text-right focus:border-[#ff5e00] outline-none transition-colors resize-none" dir="rtl" />
+                      </div>
+                      {/* Game-level Discount */}
+                      <div className="bg-[#ff5e00] p-3 space-y-1.5 border-2 border-black">
+                        <label className="block text-[10px] font-black uppercase text-white flex items-center gap-1.5">
+                          <Tag className="w-3 h-3" /> {t('Game-Wide Discount %','خصم عام على اللعبة %')}
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="0" max="100"
+                            value={newGameForm.discount || 0}
+                            onChange={e => setNewGameForm({...newGameForm, discount: parseInt(e.target.value) || 0})}
+                            className="w-24 border-2 border-black p-2 font-black text-sm text-center focus:border-white outline-none bg-white"
+                          />
+                          <span className="text-white font-black text-xl">%</span>
+                          {(newGameForm.discount || 0) > 0 && (
+                            <span className="text-[9px] font-black uppercase bg-white text-[#ff5e00] px-2 py-1 border border-black">
+                              {t('Applied to ALL packages','مطبق على كل الحزم')}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[9px] text-white/70 font-bold">{t('Stacks on top of individual package discounts','يُضاف فوق خصومات الحزم الفردية')}</p>
+                      </div>
+
+                      <div className="bg-black p-3 space-y-2">
+                        <label className="block text-[10px] font-black uppercase text-[#ccff00]">{t('Promo Badge','بادج ترويجي')}</label>
+                        <div className="flex gap-2">
+                          <input value={newGameForm.badge?.text} onChange={e => setNewGameForm({...newGameForm, badge: {...newGameForm.badge!, text: e.target.value}})} className="flex-1 bg-white/10 border border-white/20 p-2 text-white font-bold text-xs outline-none focus:border-[#ccff00] transition-colors" placeholder="HOT" />
+                          <select value={newGameForm.badge?.color} onChange={e => setNewGameForm({...newGameForm, badge: {...newGameForm.badge!, color: e.target.value}})} className="bg-white/10 border border-white/20 p-2 text-white font-black text-[10px] uppercase outline-none">
+                            <option value="bg-red-600">Red</option>
+                            <option value="bg-blue-600">Blue</option>
+                            <option value="bg-yellow-500">Gold</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* \u2500\u2500\u2500 Col 2A: Regular Packages \u2500\u2500\u2500 */}
+                <div className="bg-white border-4 border-black shadow-[6px_6px_0px_#000] flex flex-col">
+                  <div className="bg-[#ccff00] px-4 py-2 flex items-center justify-between border-b-4 border-black">
+                    <div className="flex items-center gap-2">
+                      <Package className="w-3.5 h-3.5 text-black" />
+                      <span className="text-[10px] font-black uppercase text-black tracking-widest">{t('Regular Packages','\u0627\u0644\u062d\u0632\u0645 \u0627\u0644\u0639\u0627\u062f\u064a\u0629')}</span>
+                    </div>
+                    <span className="text-[10px] font-black bg-black text-[#ccff00] px-2 py-0.5">{packagesForm.length}</span>
+                  </div>
+                  <div className="p-5 flex flex-col gap-4 flex-1">
+                    <div className="bg-gray-50 border-2 border-black border-dashed p-3 space-y-2">
+                      <p className="text-[9px] font-black uppercase opacity-40">{editingPkgIdx !== null ? t('Edit Package','\u062a\u0639\u062f\u064a\u0644 \u062d\u0632\u0645\u0629') : t('Add Package','\u0625\u0636\u0627\u0641\u0629 \u062d\u0632\u0645\u0629')}</p>
+                      <div className="flex gap-2">
+                        <input value={newPkgInGame.name} onChange={e => setNewPkgInGame({...newPkgInGame, name: e.target.value})} placeholder="Name (EN)" className="flex-1 border-2 border-black p-2 text-xs font-bold focus:border-[#ccff00] outline-none" />
+                        <input value={newPkgInGame.nameAr || ''} onChange={e => setNewPkgInGame({...newPkgInGame, nameAr: e.target.value})} placeholder="\u0627\u0644\u0627\u0633\u0645 (AR)" className="flex-1 border-2 border-black p-2 text-xs font-bold text-right focus:border-[#ccff00] outline-none" dir="rtl" />
+                      </div>
+                      <div className="flex gap-2">
+                        <input value={newPkgInGame.price} onChange={e => setNewPkgInGame({...newPkgInGame, price: e.target.value})} placeholder="Price (e.g. 50)" className="flex-1 border-2 border-black p-2 text-xs font-black focus:border-[#ccff00] outline-none" />
+                        <input value={newPkgInGame.image || ''} onChange={e => setNewPkgInGame({...newPkgInGame, image: e.target.value})} placeholder="Image URL" className="flex-1 border-2 border-black p-2 text-xs font-bold focus:border-[#ccff00] outline-none" />
+                      </div>
+                      <div className="flex items-center gap-2 bg-[#ff5e00]/10 border-2 border-[#ff5e00] p-2">
+                        <Tag className="w-3 h-3 text-[#ff5e00] shrink-0" />
+                        <label className="text-[9px] font-black uppercase text-[#ff5e00] shrink-0">{t('Pkg Discount %','خصم الحزمة %')}</label>
+                        <input
+                          type="number"
+                          min="0" max="100"
+                          value={newPkgInGame.discount || 0}
+                          onChange={e => setNewPkgInGame({...newPkgInGame, discount: parseInt(e.target.value) || 0})}
+                          className="w-16 border-2 border-[#ff5e00] p-1 font-black text-sm text-center outline-none bg-white"
+                        />
+                        <span className="text-[#ff5e00] font-black">%</span>
+                        {(newPkgInGame.discount || 0) > 0 && (
+                          <span className="text-[8px] font-black uppercase text-[#ff5e00]">+ {t('game discount','خصم اللعبة')}</span>
+                        )}
+                      </div>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" checked={newPkgInGame.popular || false} onChange={e => setNewPkgInGame({...newPkgInGame, popular: e.target.checked})} className="w-4 h-4" />
+                        <span className="text-[10px] font-black uppercase">Most Popular</span>
+                      </label>
+                      <button
+                        onClick={() => {
+                          if (!newPkgInGame.name || !newPkgInGame.price) return;
+                          if (editingPkgIdx !== null) {
+                            const updated = [...packagesForm];
+                            updated[editingPkgIdx] = { ...newPkgInGame, id: updated[editingPkgIdx].id };
+                            setPackagesForm(updated);
+                            setEditingPkgIdx(null);
+                          } else {
+                            setPackagesForm([...packagesForm, { ...newPkgInGame, id: 'pkg-' + Date.now() }]);
+                          }
+                          setNewPkgInGame({ name: '', nameAr: '', price: '', image: '', popular: false, paymentMethod: 'gems', gameSection: '', discount: 0 });
+                        }}
+                        className="w-full bg-black text-[#ccff00] py-2 font-black uppercase text-xs border-2 border-black hover:bg-[#ccff00] hover:text-black transition-all"
+                      >
+                        {editingPkgIdx !== null ? t('Update Package','تحديث الحزمة') : t('+ Add Package','+ إضافة حزمة')}
+                      </button>
+                      {editingPkgIdx !== null && <button onClick={() => { setEditingPkgIdx(null); setNewPkgInGame({ name: '', nameAr: '', price: '', image: '', popular: false, paymentMethod: 'gems', gameSection: '', discount: 0 }); }} className="w-full text-[10px] font-black uppercase hover:underline">{t('Cancel','إلغاء')}</button>}
+                    </div>
+                    <div className="flex-1 space-y-2 overflow-y-auto max-h-[300px] pr-1 custom-scrollbar">
+                      {packagesForm.map((pkg, idx) => (
+                        <div key={pkg.id || idx} className="flex items-center justify-between p-3 border-2 border-black bg-gray-50 group hover:bg-[#ccff00]/10 hover:border-[#ccff00] transition-colors">
+                          <div className="flex items-center gap-2">
+                            {pkg.image ? (
+                              <img src={pkg.image} className="w-8 h-8 object-cover border-2 border-black shrink-0" />
+                            ) : (
+                              <div className="w-8 h-8 bg-[#ccff00] border-2 border-black flex items-center justify-center font-black text-[9px] shrink-0">PKG</div>
+                            )}
+                            <div>
+                              <p className="font-black text-xs uppercase leading-tight">{pkg.name}</p>
+                              <p className="text-[10px] font-black text-[#ff5e00]">{pkg.price} {settings.currencySymbol}{pkg.popular && <span className="ml-1 text-[8px] bg-[#ccff00] text-black px-1 font-black uppercase">★</span>}{(pkg.discount || 0) > 0 && <span className="ml-1 text-[8px] bg-[#ff5e00] text-white px-1 font-black">-{pkg.discount}%</span>}</p>
+                            </div>
+                          </div>
+                          <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button onClick={() => { setEditingPkgIdx(idx); setNewPkgInGame(pkg); }} className="p-1.5 bg-white border-2 border-black hover:bg-black hover:text-white"><Edit3 className="w-3 h-3" /></button>
+                            <button onClick={() => setPackagesForm(packagesForm.filter((_, i) => i !== idx))} className="p-1.5 bg-black text-white border-2 border-black hover:bg-red-600"><Trash2 className="w-3 h-3" /></button>
+                          </div>
+                        </div>
+                      ))}
+                      {packagesForm.length === 0 && <p className="text-center py-10 text-[10px] font-black uppercase opacity-20 border-2 border-black border-dashed">{t('No packages yet','\u0644\u0627 \u062a\u0648\u062c\u062f \u062d\u0632\u0645')}</p>}
+                    </div>
+                  </div>
+                </div>{/* end Col 2A */}
+
+                {/* ─── Col 2B: Exclusive Packages ─── */}
+                <div className="bg-white border-4 border-black shadow-[6px_6px_0px_#000] flex flex-col">
+                  <div className="bg-red-600 px-4 py-2 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-3.5 h-3.5 text-white" />
+                      <span className="text-[10px] font-black uppercase text-white tracking-widest">{t('Exclusive Offers','العروض الحصرية')}</span>
+                    </div>
+                    <span className="text-[10px] font-black bg-white text-red-600 px-2 py-0.5">{specialPackagesForm.length}</span>
+                  </div>
+                  <div className="p-5 flex flex-col gap-4 flex-1">
+                       <h4 className="text-sm font-black uppercase mb-6 flex items-center gap-2 text-red-600"> <Sparkles className="w-4 h-4" /> {t("Exclusive Packages", "العروض الحصرية")}</h4>
+                    <div className="bg-gray-50 border-2 border-red-200 border-dashed p-3 space-y-2">
+                      <p className="text-[9px] font-black uppercase opacity-40">{editingSpecialPkgIdx !== null ? t('Edit Special','تعديل عرض') : t('Add Special','إضافة عرض خاص')}</p>
                           <div className="space-y-3">
                              <div className="flex gap-2">
-                                <input value={newPkgInGame.name} onChange={e => setNewPkgInGame({...newPkgInGame, name: e.target.value})} placeholder="Name (EN)" className="flex-1 border-2 border-black p-2 text-xs font-bold" />
-                                <input value={newPkgInGame.nameAr} onChange={e => setNewPkgInGame({...newPkgInGame, nameAr: e.target.value})} placeholder="الاسم (AR)" className="flex-1 border-2 border-black p-2 text-xs font-bold text-right" dir="rtl" />
+                                <input value={newSpecialPkgInGame.name} onChange={e => setNewSpecialPkgInGame({...newSpecialPkgInGame, name: e.target.value})} placeholder="Name (EN)" className="flex-1 border-2 border-black p-2 text-xs font-bold" />
+                                <input value={newSpecialPkgInGame.nameAr} onChange={e => setNewSpecialPkgInGame({...newSpecialPkgInGame, nameAr: e.target.value})} placeholder="الاسم (AR)" className="flex-1 border-2 border-black p-2 text-xs font-bold text-right" dir="rtl" />
                              </div>
                              <div className="flex gap-2">
-                                <input value={newPkgInGame.price} onChange={e => setNewPkgInGame({...newPkgInGame, price: e.target.value})} placeholder="Price" className="flex-1 border-2 border-black p-2 text-xs font-black" />
-                                <input value={newPkgInGame.image} onChange={e => setNewPkgInGame({...newPkgInGame, image: e.target.value})} placeholder="Img URL (Opt)" className="flex-1 border-2 border-black p-2 text-xs font-bold" />
+                                <input value={newSpecialPkgInGame.price} onChange={e => setNewSpecialPkgInGame({...newSpecialPkgInGame, price: e.target.value})} placeholder="Price (e.g. 199)" className="flex-1 border-2 border-black p-2 text-xs font-black" />
+                                <input value={newSpecialPkgInGame.image} onChange={e => setNewSpecialPkgInGame({...newSpecialPkgInGame, image: e.target.value})} placeholder="Image URL (Highly Recommended)" className="flex-1 border-2 border-black p-2 text-xs font-bold" />
+                             </div>
+                             <div className="flex gap-2">
+                                <select value={newSpecialPkgInGame.paymentMethod} onChange={e => setNewSpecialPkgInGame({...newSpecialPkgInGame, paymentMethod: e.target.value})} className="flex-1 border-2 border-black p-2 text-[10px] font-black uppercase bg-white">
+                                   <option value="gems">Use User Gems</option>
+                                   <option value="contact">Contact Support Only</option>
+                                </select>
+                                <label className="flex items-center gap-2 bg-white px-3 border-2 border-black cursor-pointer">
+                                   <input type="checkbox" checked={newSpecialPkgInGame.popular} onChange={e => setNewSpecialPkgInGame({...newSpecialPkgInGame, popular: e.target.checked})} className="w-4 h-4" />
+                                   <span className="text-[10px] font-black uppercase">Most Popular</span>
+                                </label>
                              </div>
                              <button 
                                 onClick={() => {
-                                   if(!newPkgInGame.name || !newPkgInGame.price) return;
-                                   if(editingPkgIdx !== null) {
-                                      const updated = [...packagesForm];
-                                      updated[editingPkgIdx] = { ...newPkgInGame, id: updated[editingPkgIdx].id };
-                                      setPackagesForm(updated);
-                                      setEditingPkgIdx(null);
+                                   if(!newSpecialPkgInGame.name || !newSpecialPkgInGame.price) return;
+                                   if(editingSpecialPkgIdx !== null) {
+                                      const updated = [...specialPackagesForm];
+                                      updated[editingSpecialPkgIdx] = { ...newSpecialPkgInGame, id: updated[editingSpecialPkgIdx].id };
+                                      setSpecialPackagesForm(updated);
+                                      setEditingSpecialPkgIdx(null);
                                    } else {
-                                      setPackagesForm([...packagesForm, { ...newPkgInGame, id: "pkg-" + Date.now() }]);
+                                      setSpecialPackagesForm([...specialPackagesForm, { ...newSpecialPkgInGame, id: "spkg-" + Date.now(), gameSection: t("Exclusive Packages", "العروض الحصرية") }]);
                                    }
-                                   setNewPkgInGame({ name: "", nameAr: "", price: "", image: "", popular: false });
+                                   setNewSpecialPkgInGame({ name: "", nameAr: "", price: "", image: "", popular: false, paymentMethod: "contact" });
                                 }}
-                                className="w-full bg-black text-[var(--c-lime)] py-2 font-black uppercase text-xs border-2 border-black hover:bg-[var(--c-lime)] hover:text-black transition-all"
+                                className="w-full bg-red-600 text-white py-2 font-black uppercase text-xs border-2 border-black hover:bg-black transition-all"
                              >
-                                {editingPkgIdx !== null ? t("Update Package", "تحديث الباقة") : t("Confirm & Add", "تأكيد وإضافة")}
+                                {editingSpecialPkgIdx !== null ? t("Update Special", "تحديث العرض") : t("Confirm & Add Special", "تأكيد وإضافة العرض")}
                              </button>
-                             {editingPkgIdx !== null && <button onClick={() => { setEditingPkgIdx(null); setNewPkgInGame({ name: "", nameAr: "", price: "", image: "", popular: false }); }} className="w-full text-[10px] font-black uppercase hover:underline">Cancel</button>}
+                             {editingSpecialPkgIdx !== null && <button onClick={() => { setEditingSpecialPkgIdx(null); setNewSpecialPkgInGame({ name: "", nameAr: "", price: "", image: "", popular: false, paymentMethod: "contact" }); }} className="w-full text-[10px] font-black uppercase hover:underline">Cancel</button>}
                           </div>
                        </div>
 
-                       <div className="flex-1 space-y-2 overflow-y-auto max-h-[400px] pr-2 custom-scrollbar">
-                          {packagesForm.map((pkg, idx) => (
-                             <div key={pkg.id} className="flex items-center justify-between p-3 border-2 border-black bg-white group hover:bg-black/5 transition-colors">
+                       <div className="flex-1 space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
+                          {specialPackagesForm.map((pkg, idx) => (
+                             <div key={pkg.id} className="flex items-center justify-between p-3 border-2 border-black bg-red-50 group hover:bg-red-100 transition-colors">
                                 <div className="flex items-center gap-3">
-                                   <div className="w-8 h-8 bg-black text-white flex items-center justify-center font-black text-[10px]">#{idx+1}</div>
+                                   {pkg.image ? (
+                                      <img src={pkg.image} className="w-10 h-10 object-cover border-2 border-black" />
+                                   ) : (
+                                      <div className="w-10 h-10 bg-black text-white flex items-center justify-center font-black text-[10px]">SP</div>
+                                   )}
                                    <div>
                                       <p className="font-black text-xs uppercase">{pkg.name}</p>
-                                      <p className="text-[10px] font-black text-[var(--c-orange)]">{pkg.price} {settings.currencySymbol}</p>
+                                      <p className="text-[10px] font-black text-red-600">{pkg.price} {pkg.paymentMethod === 'gems' ? t("Gems", "جوهرة") : settings.currencySymbol}</p>
                                    </div>
                                 </div>
                                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                   <button onClick={() => { setEditingPkgIdx(idx); setNewPkgInGame(pkg); }} className="p-1.5 bg-[var(--c-lime)] border-2 border-black hover:bg-black hover:text-white"><Edit3 className="w-3 h-3" /></button>
-                                   <button onClick={() => setPackagesForm(packagesForm.filter((_, i) => i !== idx))} className="p-1.5 bg-red-100 border-2 border-black text-red-600 hover:bg-red-600 hover:text-white"><Trash2 className="w-3 h-3" /></button>
+                                   <button onClick={() => { setEditingSpecialPkgIdx(idx); setNewSpecialPkgInGame(pkg); }} className="p-1.5 bg-white border-2 border-black hover:bg-black hover:text-white"><Edit3 className="w-3 h-3" /></button>
+                                   <button onClick={() => setSpecialPackagesForm(specialPackagesForm.filter((_, i) => i !== idx))} className="p-1.5 bg-black text-white border-2 border-black hover:bg-red-600"><Trash2 className="w-3 h-3" /></button>
                                 </div>
                              </div>
                           ))}
-                          {packagesForm.length === 0 && <p className="text-center py-10 text-[10px] font-black uppercase opacity-20 border-2 border-black border-dashed">No packages added</p>}
+                          {specialPackagesForm.length === 0 && <p className="text-center py-10 text-[10px] font-black uppercase opacity-20 border-2 border-black border-dashed">No exclusive offers added</p>}
                        </div>
                     </div>
+                </div>{/* end Col 2B */}
 
-                    {/* Column 3: Field Config & Instructions */}
-                    <div className="space-y-8">
-                       <div className="bg-white border-4 border-black p-6 shadow-[6px_6px_0px_#000]">
-                          <h4 className="text-sm font-black uppercase mb-6 flex items-center gap-2"> <ClipboardList className="w-4 h-4" /> {t("Order Fields", "حقول الطلب")}</h4>
-                          <div className="bg-black/5 p-4 border-2 border-black border-dashed mb-4">
-                             <div className="grid grid-cols-2 gap-2 mb-2">
-                                <input value={newFieldInGame.key} onChange={e => setNewFieldInGame({...newFieldInGame, key: e.target.value})} placeholder="Key (e.g. playerId)" className="border-2 border-black p-2 text-[10px] font-bold" />
-                                <input value={newFieldInGame.label} onChange={e => setNewFieldInGame({...newFieldInGame, label: e.target.value})} placeholder="Label (AR)" className="border-2 border-black p-2 text-[10px] font-bold text-right" dir="rtl" />
-                             </div>
-                             <button 
-                                onClick={() => {
-                                   if(!newFieldInGame.key || !newFieldInGame.label) return;
-                                   setFieldsForm([...fieldsForm, { ...newFieldInGame }]);
-                                   setNewFieldInGame({ key: "", label: "", placeholder: "", required: true });
-                                }}
-                                className="w-full bg-white border-2 border-black py-2 font-black uppercase text-[10px] hover:bg-black hover:text-white transition-all"
-                             >
-                                {t("Add Field", "إضافة حقل")}
-                             </button>
-                          </div>
-                          <div className="space-y-2">
-                             {fieldsForm.map((f, idx) => (
-                                <div key={idx} className="flex justify-between items-center p-2 bg-white border-2 border-black">
-                                   <span className="text-[10px] font-black uppercase">{f.key} <span className="opacity-40 ml-2">({f.label})</span></span>
-                                   <button onClick={() => setFieldsForm(fieldsForm.filter((_, i) => i !== idx))} className="text-red-600 hover:scale-110 transition-transform"><Trash2 className="w-3 h-3" /></button>
-                                </div>
-                             ))}
-                          </div>
-                       </div>
-
-                       <div className="bg-white border-4 border-black p-6 shadow-[6px_6px_0px_#000]">
-                          <h4 className="text-sm font-black uppercase mb-6 flex items-center gap-2"> <Activity className="w-4 h-4" /> {t("Delivery Specs", "مواصفات التسليم")}</h4>
-                          <div className="space-y-4">
-                             <div>
-                                <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Delivery Time", "مدة التسليم")}</label>
-                                <input value={newGameForm.deliveryTime} onChange={e => setNewGameForm({...newGameForm, deliveryTime: e.target.value})} className="w-full border-4 border-black p-3 font-bold text-xs" placeholder="5 - 15 دقيقة" />
-                             </div>
-                             <div>
-                                <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Charging Method", "طريقة الشحن")}</label>
-                                <input value={newGameForm.chargingMethod} onChange={e => setNewGameForm({...newGameForm, chargingMethod: e.target.value})} className="w-full border-4 border-black p-3 font-bold text-xs" placeholder="Vodafone Cash / InstaPay" />
-                             </div>
-                             <div>
-                                <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Tutorial Video URL", "رابط فيديو الشرح")}</label>
-                                <input value={newGameForm.tutorialVideoUrl} onChange={e => setNewGameForm({...newGameForm, tutorialVideoUrl: e.target.value})} className="w-full border-4 border-black p-3 font-bold text-xs" placeholder="https://..." />
-                             </div>
-                          </div>
-                       </div>
+                {/* ─── Col 3: Fields & Delivery ─── */}
+                <div className="space-y-6">
+                  <div className="bg-white border-4 border-black shadow-[6px_6px_0px_#000]">
+                    <div className="bg-[#6d28d9] px-4 py-2 flex items-center gap-2">
+                      <ClipboardList className="w-3.5 h-3.5 text-white" />
+                      <span className="text-[10px] font-black uppercase text-white tracking-widest">Order Fields</span>
                     </div>
-                 </div>
+                    <div className="p-5 space-y-3">
+                      <div className="bg-gray-50 border-2 border-dashed border-black p-3 space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <input value={newFieldInGame.key} onChange={e => setNewFieldInGame({...newFieldInGame, key: e.target.value})} placeholder="Key (e.g. playerId)" className="border-2 border-black p-2 text-[10px] font-bold focus:border-[#6d28d9] outline-none" />
+                          <input value={newFieldInGame.label} onChange={e => setNewFieldInGame({...newFieldInGame, label: e.target.value})} placeholder="Label (AR)" className="border-2 border-black p-2 text-[10px] font-bold text-right focus:border-[#6d28d9] outline-none" dir="rtl" />
+                        </div>
+                        <button onClick={() => { if(!newFieldInGame.key || !newFieldInGame.label) return; setFieldsForm([...fieldsForm, { ...newFieldInGame }]); setNewFieldInGame({ key: "", label: "", placeholder: "", required: true }); }} className="w-full bg-[#6d28d9] text-white py-1.5 font-black uppercase text-[10px] hover:bg-black transition-colors">
+                          + {t("Add Field", "إضافة حقل")}
+                        </button>
+                      </div>
+                      <div className="space-y-1.5">
+                        {fieldsForm.map((f, idx) => (
+                          <div key={idx} className="flex justify-between items-center p-2 bg-gray-50 border-2 border-black group hover:border-[#6d28d9] transition-colors">
+                            <span className="text-[10px] font-black uppercase">{f.key} <span className="opacity-40">({f.label})</span></span>
+                            <button onClick={() => setFieldsForm(fieldsForm.filter((_, i) => i !== idx))} className="text-red-500 hover:text-red-700 transition-colors"><Trash2 className="w-3 h-3" /></button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="bg-white border-4 border-black shadow-[6px_6px_0px_#000]">
+                    <div className="bg-[#0891b2] px-4 py-2 flex items-center gap-2">
+                      <Activity className="w-3.5 h-3.5 text-white" />
+                      <span className="text-[10px] font-black uppercase text-white tracking-widest">{t("Delivery Specs", "مواصفات التسليم")}</span>
+                    </div>
+                    <div className="p-5 space-y-3">
+                      <div>
+                        <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Delivery Time", "مدة التسليم")}</label>
+                        <input value={newGameForm.deliveryTime} onChange={e => setNewGameForm({...newGameForm, deliveryTime: e.target.value})} className="w-full border-2 border-black p-2.5 font-bold text-xs focus:border-[#0891b2] outline-none" placeholder="5 - 30 min" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Charging Method", "طريقة الشحن")}</label>
+                        <input value={newGameForm.chargingMethod} onChange={e => setNewGameForm({...newGameForm, chargingMethod: e.target.value})} className="w-full border-2 border-black p-2.5 font-bold text-xs focus:border-[#0891b2] outline-none" placeholder="Vodafone Cash / InstaPay" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Tutorial Video URL", "رابط فيديو الشرح")}</label>
+                        <input value={newGameForm.tutorialVideoUrl} onChange={e => setNewGameForm({...newGameForm, tutorialVideoUrl: e.target.value})} className="w-full border-2 border-black p-2.5 font-bold text-xs focus:border-[#0891b2] outline-none" placeholder="https://..." />
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
-                 <div className="mt-10 pt-10 border-t-8 border-black flex flex-col md:flex-row gap-4">
-                    <button 
-                       onClick={saveGame}
-                       className="flex-[2] bg-black text-[var(--c-lime)] py-6 font-black uppercase text-xl border-4 border-black shadow-[8px_8px_0px_#000] hover:bg-[var(--c-lime)] hover:text-black transition-all active:translate-y-1 active:shadow-none flex items-center justify-center gap-3"
-                    >
-                       <Check className="w-8 h-8" /> {addingGame ? t("Publish Product to Store", "نشر المنتج في المتجر") : t("Sync Changes to Live", "تحديث البيانات المباشرة")}
-                    </button>
-                    <button 
-                       onClick={() => { setAddingGame(false); setEditingGameId(null); }}
-                       className="flex-1 bg-white text-black py-6 font-black uppercase text-xl border-4 border-black shadow-[8px_8px_0px_#000] hover:bg-red-600 hover:text-white transition-all active:translate-y-1 active:shadow-none"
-                    >
-                       {t("Discard", "إلغاء الأمر")}
-                    </button>
-                 </div>
+              </div>{/* end 3-col grid */}
+
+              {/* ── Save Bar ── */}
+              <div className="mt-8 pt-6 border-t-4 border-black flex flex-col sm:flex-row gap-3">
+                <button onClick={saveGame} className="flex-[2] bg-black text-[#ccff00] py-4 font-black uppercase text-base border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,0.2)] hover:bg-[#ccff00] hover:text-black transition-all active:translate-y-px active:shadow-none flex items-center justify-center gap-2">
+                  <Check className="w-5 h-5" /> {addingGame ? t("Publish to Store", "نشر المنتج") : t("Save Changes", "حفظ التغييرات")}
+                </button>
+                <button onClick={() => { setAddingGame(false); setEditingGameId(null); }} className="flex-1 bg-white text-black py-4 font-black uppercase text-base border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,0.1)] hover:bg-red-600 hover:text-white transition-all active:translate-y-px active:shadow-none">
+                  {t("Discard", "إلغاء")}
+                </button>
               </div>
             </div>
           );
+
         }
 
-        const filteredGamesList = games.filter(g => 
-          g.name.toLowerCase().includes(gameSearchTerm.toLowerCase()) || 
-          g.nameAr?.toLowerCase().includes(gameSearchTerm.toLowerCase()) ||
-          g.category.toLowerCase().includes(gameSearchTerm.toLowerCase())
-        );
 
         return (
-          <div className="animate-in fade-in slide-in-from-bottom-2">
-            <div className={`flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 border-b-8 border-black pb-8 gap-6 ${lang === 'ar' ? 'lg:flex-row-reverse' : ''}`}>
-              <div className={`flex flex-col gap-1 ${lang === 'ar' ? 'text-right' : ''}`}>
-                <h2 className="text-3xl font-black uppercase flex items-center gap-3">
-                   <Gamepad2 className="w-10 h-10 text-[var(--c-purple)]" />
-                   {t("Games Database", "قاعدة بيانات الألعاب")}
-                </h2>
-                <p className="text-xs font-black uppercase opacity-40">{games.length} {t("active products", "منتج نشط")}</p>
+          <div className="animate-in fade-in slide-in-from-bottom-2" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+            {/* Header */}
+            <div className={`flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 pb-6 border-b-4 border-black gap-4 ${lang === 'ar' ? 'lg:flex-row-reverse' : ''}`}>
+              <div>
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 bg-black flex items-center justify-center">
+                    <Gamepad2 className="w-7 h-7 text-[#ccff00]" />
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-black uppercase leading-none">{t("Products", "المنتجات")}</h2>
+                    <p className="text-[10px] font-black uppercase opacity-40 mt-0.5">{games.length} {t("active products", "منتج نشط")}</p>
+                  </div>
+                </div>
               </div>
-
-              <div className={`flex flex-col sm:flex-row gap-4 w-full lg:w-auto ${lang === 'ar' ? 'sm:flex-row-reverse' : ''}`}>
-                <div className="relative flex-1">
-                  <Search className={`absolute ${lang === 'ar' ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 w-4 h-4 opacity-50`} />
-                  <input 
-                    type="text" 
-                    placeholder={t("Search games...", "بحث في الألعاب...")} 
-                    className={`w-full lg:w-64 ${lang === 'ar' ? 'pr-10 pl-4' : 'pl-10 pr-4'} py-3 border-4 border-black font-bold text-sm bg-white focus:bg-[var(--c-lime)]/5 outline-none shadow-[4px_4px_0px_#000]`}
-                    value={gameSearchTerm}
-                    onChange={(e) => setGameSearchTerm(e.target.value)}
-                  />
+              <div className={`flex flex-col sm:flex-row gap-3 w-full lg:w-auto ${lang === 'ar' ? 'sm:flex-row-reverse' : ''}`}>
+                <div className="relative flex-1 lg:w-56">
+                  <Search className={`absolute ${lang === 'ar' ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 w-4 h-4 opacity-40`} />
+                  <input type="text" placeholder={t("Search...", "بحث...")} className={`w-full ${lang === 'ar' ? 'pr-10 pl-3' : 'pl-10 pr-3'} py-2.5 border-2 border-black font-bold text-sm bg-white focus:border-[#ccff00] outline-none transition-colors`} value={gameSearchTerm} onChange={(e) => setGameSearchTerm(e.target.value)} />
                 </div>
-                <div className="flex gap-3">
-                  <button onClick={adminResetGames} className="flex-1 lg:flex-none px-6 py-3 bg-black text-white font-black uppercase text-xs hover:bg-red-600 transition-colors border-4 border-black shadow-[4px_4px_0px_rgba(0,0,0,0.2)]">
-                    {t("Reset", "تصفير")}
-                  </button>
-                  <button onClick={openAddGame} className="flex-1 lg:flex-none px-6 py-3 bg-[var(--c-lime)] border-4 border-black font-black uppercase text-xs flex items-center justify-center gap-2 hover:bg-black hover:text-[var(--c-lime)] transition-colors shadow-[6px_6px_0px_#000] active:translate-y-1 active:shadow-none">
-                    <Plus className="w-5 h-5" /> {t("Add Product", "إضافة")}
-                  </button>
-                </div>
+                <button onClick={adminResetGames} className="px-4 py-2.5 bg-white border-2 border-black font-black uppercase text-[10px] hover:bg-red-600 hover:text-white hover:border-red-600 transition-colors">
+                  {t("Reset All", "تصفير")}
+                </button>
+                <button onClick={openAddGame} className="px-5 py-2.5 bg-[#ccff00] border-2 border-black font-black uppercase text-[10px] flex items-center justify-center gap-2 hover:bg-black hover:text-[#ccff00] transition-colors shadow-[4px_4px_0px_#000] active:shadow-none active:translate-x-px active:translate-y-px">
+                  <Plus className="w-4 h-4" /> {t("Add Product", "إضافة منتج")}
+                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-8">
-                {filteredGamesList.map(game => (
-                  <div key={game.id} className="border-4 border-black p-5 flex flex-col justify-between shadow-[8px_8px_0px_#000] relative bg-white hover:-translate-y-2 transition-transform group">
-                     <div>
-                       <div className="relative aspect-video border-4 border-black mb-4 overflow-hidden">
-                          <img src={game.image} alt={game.name} className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-500" />
-                          <div className="absolute top-2 right-2 bg-black text-white text-[8px] font-black px-2 py-1 border border-white/20 uppercase">
-                             {game.category}
-                          </div>
-                       </div>
-                       <h3 className="font-black text-xl uppercase leading-tight mb-2 truncate">{game.name}</h3>
-                       <div className="flex items-center justify-between border-t-2 border-black/5 pt-2">
-                           <p className="text-[10px] font-black uppercase opacity-40">{game.packages?.length || 0} {t("Packages", "باقات")}</p>
-                           <p className="text-[10px] font-black text-red-600">{game.fieldConfig?.deliveryTime}</p>
-                       </div>
-                     </div>
-                     <div className="flex gap-2 mt-6">
-                        <button onClick={() => openGameEdit(game.id)} className="flex-1 bg-black text-white text-[10px] font-black uppercase py-3 hover:bg-[var(--c-orange)] hover:text-black transition-colors flex items-center justify-center gap-2">
-                           <Edit3 className="w-3 h-3" /> {t("Edit", "تعديل")}
-                        </button>
-                        <button onClick={() => { if(confirm(t("Delete this game?", "حذف اللعبة؟"))) removeGame(game.id) }} className="w-12 bg-red-100 flex items-center justify-center border-4 border-black text-red-600 hover:bg-red-600 hover:text-white transition-colors">
-                           <Trash2 className="w-4 h-4" />
-                        </button>
-                     </div>
+            {/* Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5">
+              {filteredGamesList.map(game => (
+                <div key={game.id} className="bg-white border-4 border-black shadow-[6px_6px_0px_#000] flex flex-col group hover:-translate-y-1 hover:shadow-[8px_8px_0px_#000] transition-all duration-200">
+                  <div className="relative aspect-video overflow-hidden border-b-4 border-black">
+                    <img src={game.image} alt={game.name} className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-500" />
+                    <div className="absolute top-0 left-0 right-0 flex justify-between items-start p-2">
+                      <span className="text-[8px] font-black uppercase bg-black text-white px-2 py-0.5">{game.category}</span>
+                      {game.badge?.text && <span className={`text-[8px] font-black uppercase px-2 py-0.5 text-white ${game.badge.color}`}>{game.badge.text}</span>}
+                    </div>
                   </div>
-                ))}
-                {filteredGamesList.length === 0 && (
-                   <div className="col-span-full py-32 border-8 border-dashed border-black/10 flex flex-col items-center justify-center opacity-20">
-                      <Gamepad2 className="w-20 h-20 mb-4" />
-                      <p className="font-black uppercase text-2xl tracking-tighter">No games found matching your search</p>
-                   </div>
-                )}
+                  <div className="p-4 flex flex-col flex-1">
+                    <h3 className="font-black text-sm uppercase leading-tight mb-1 truncate">{game.name}</h3>
+                    <div className="flex items-center gap-3 mb-4">
+                      <span className="text-[9px] font-black uppercase bg-black/5 px-2 py-0.5">{game.packages?.length || 0} {t("Packages","باقات")}</span>
+                      {game.fieldConfig?.deliveryTime && <span className="text-[9px] font-black text-[#ff5e00] uppercase">{game.fieldConfig.deliveryTime}</span>}
+                    </div>
+                    <div className="flex gap-2 mt-auto">
+                      <button onClick={() => openGameEdit(game.id)} className="flex-1 bg-black text-white text-[10px] font-black uppercase py-2.5 hover:bg-[#ff5e00] transition-colors flex items-center justify-center gap-1.5">
+                        <Edit3 className="w-3 h-3" /> {t("Edit","تعديل")}
+                      </button>
+                      <button onClick={() => { if(confirm(t("Delete this game?","حذف اللعبة؟"))) removeGame(game.id) }} className="w-10 bg-red-50 border-2 border-black flex items-center justify-center text-red-600 hover:bg-red-600 hover:text-white transition-colors">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {filteredGamesList.length === 0 && (
+                <div className="col-span-full py-24 border-4 border-dashed border-black/10 flex flex-col items-center justify-center opacity-20">
+                  <Gamepad2 className="w-16 h-16 mb-3" />
+                  <p className="font-black uppercase text-lg">{t("No products found","لا توجد منتجات")}</p>
+                </div>
+              )}
             </div>
           </div>
         );
+
       case "content":
           return (
             <div className="animate-in fade-in slide-in-from-bottom-3 duration-500 space-y-10" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
@@ -1205,19 +1416,35 @@ export default function AdminDashboard() {
                </div>
 
                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                  {/* Notifications */}
+                  {/* Notifications & Community */}
                   <AdminCard title={t("System Features", "مميزات النظام")} icon={Bell} lang={lang}>
-                    <div className={`flex items-center justify-between p-5 bg-white border-4 border-black shadow-[6px_6px_0px_#000] ${lang === 'ar' ? 'flex-row-reverse' : ''}`}>
-                       <div className={lang === 'ar' ? 'text-right' : ''}>
-                          <p className="font-black text-sm uppercase">{t("Global Notifications", "الإشعارات العامة")}</p>
-                          <p className="text-[10px] font-bold opacity-40 uppercase max-w-[200px] leading-tight mt-1">{t("Enable site-wide real-time notification system", "تفعيل نظام الإشعارات الفوري في كامل الموقع")}</p>
-                       </div>
-                       <button 
-                         onClick={() => updateSettings({ notificationsEnabled: !settings.notificationsEnabled })}
-                         className={`w-16 h-10 border-4 border-black relative transition-all ${settings.notificationsEnabled ? 'bg-[var(--c-lime)]' : 'bg-red-500'}`}
-                       >
-                         <div className={`absolute top-1 w-6 h-6 border-2 border-black transition-all ${settings.notificationsEnabled ? (lang === 'ar' ? 'left-1' : 'right-1') : (lang === 'ar' ? 'right-1' : 'left-1')} bg-white`} />
-                       </button>
+                    <div className="space-y-4 pt-2">
+                      <div className={`flex items-center justify-between p-5 bg-white border-4 border-black shadow-[6px_6px_0px_#000] ${lang === 'ar' ? 'flex-row-reverse' : ''}`}>
+                         <div className={lang === 'ar' ? 'text-right' : ''}>
+                            <p className="font-black text-sm uppercase">{t("Global Notifications", "الإشعارات العامة")}</p>
+                            <p className="text-[10px] font-bold opacity-40 uppercase max-w-[200px] leading-tight mt-1">{t("Enable site-wide real-time notification system", "تفعيل نظام الإشعارات الفوري في كامل الموقع")}</p>
+                         </div>
+                         <button 
+                           onClick={() => updateSettings({ notificationsEnabled: !settings.notificationsEnabled })}
+                           className={`w-16 h-10 border-4 border-black relative transition-all ${settings.notificationsEnabled ? 'bg-[var(--c-lime)]' : 'bg-red-500'}`}
+                         >
+                           <div className={`absolute top-1 w-6 h-6 border-2 border-black transition-all ${settings.notificationsEnabled ? (lang === 'ar' ? 'left-1' : 'right-1') : (lang === 'ar' ? 'right-1' : 'left-1')} bg-white`} />
+                         </button>
+                      </div>
+
+                      {/* Community Toggle */}
+                      <div className={`flex items-center justify-between p-5 bg-white border-4 border-black shadow-[6px_6px_0px_#000] ${lang === 'ar' ? 'flex-row-reverse' : ''}`}>
+                         <div className={lang === 'ar' ? 'text-right' : ''}>
+                            <p className="font-black text-sm uppercase">{t("Community Platform", "منصة المجتمع")}</p>
+                            <p className="text-[10px] font-bold opacity-40 uppercase max-w-[200px] leading-tight mt-1">{t("Enable or disable the social community section", "تفعيل أو تعطيل قسم مجتمع اللاعبين")}</p>
+                         </div>
+                         <button 
+                           onClick={() => updateSettings({ communityEnabled: !settings.communityEnabled })}
+                           className={`w-16 h-10 border-4 border-black relative transition-all ${settings.communityEnabled ? 'bg-[var(--c-purple)]' : 'bg-red-500'}`}
+                         >
+                           <div className={`absolute top-1 w-6 h-6 border-2 border-black transition-all ${settings.communityEnabled ? (lang === 'ar' ? 'left-1' : 'right-1') : (lang === 'ar' ? 'right-1' : 'left-1')} bg-white`} />
+                         </button>
+                      </div>
                     </div>
                   </AdminCard>
 
@@ -1301,14 +1528,14 @@ export default function AdminDashboard() {
                      <div className="flex gap-2 mb-4">
                         <input 
                           id="new-banner-url"
-                          placeholder="https://image-url.com/banner.jpg" 
+                          placeholder="https://i.pinimg.com/1200x/5f/94/62/5f9462b41efd3fcbc02e568c9801b418.jpg" 
                           className="flex-1 border-4 border-black p-3 font-bold text-xs outline-none focus:bg-[var(--c-lime)]/5"
                         />
                         <button 
                           onClick={() => {
                             const input = document.getElementById("new-banner-url") as HTMLInputElement;
                             if(input.value) {
-                              updateSettings({ bannerImages: [...settings.bannerImages, input.value] });
+                              updateSettings({ bannerImages: [...settings.bannerImages, { url: input.value, position: "center" }] });
                               input.value = "";
                             }
                           }}
@@ -1317,21 +1544,118 @@ export default function AdminDashboard() {
                           Add
                         </button>
                      </div>
-                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                        {Array.isArray(settings.bannerImages) && settings.bannerImages.map((img, idx) => (
-                          <div key={idx} className="relative aspect-video border-4 border-black group overflow-hidden">
-                             <img src={img} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
-                             <button 
-                               onClick={() => {
-                                 const filtered = settings.bannerImages.filter((_, i) => i !== idx);
-                                 updateSettings({ bannerImages: filtered });
-                               }}
-                               className="absolute top-1 right-1 w-8 h-8 bg-red-600 text-white border-2 border-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:bg-black"
-                             >
-                               <X className="w-4 h-4" />
-                             </button>
-                          </div>
-                        ))}
+                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        {Array.isArray(settings.bannerImages) && settings.bannerImages.map((banner, idx) => {
+                          const b = typeof banner === 'string' ? { url: banner, position: 'center' } : banner;
+                          const positions = [
+                            { label: "↖", value: "top left" },
+                            { label: "↑", value: "top center" },
+                            { label: "↗", value: "top right" },
+                            { label: "←", value: "center left" },
+                            { label: "•", value: "center" },
+                            { label: "→", value: "center right" },
+                            { label: "↙", value: "bottom left" },
+                            { label: "↓", value: "bottom center" },
+                            { label: "↘", value: "bottom right" },
+                          ];
+                          return (
+                            <div key={idx} className="border-4 border-black overflow-hidden bg-white">
+                              {/* Header */}
+                              <div className="flex items-center justify-between px-3 py-2 bg-black text-white border-b-2 border-black">
+                                <span className="text-[9px] font-black uppercase tracking-widest opacity-70">Banner #{idx + 1}</span>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[9px] font-black bg-[var(--c-lime)] text-black px-2 py-0.5 uppercase">{b.position}</span>
+                                  <button 
+                                    onClick={() => {
+                                      const filtered = settings.bannerImages.filter((_, i) => i !== idx);
+                                      updateSettings({ bannerImages: filtered });
+                                    }}
+                                    className="w-6 h-6 bg-red-600 text-white border-2 border-red-400 flex items-center justify-center hover:bg-black transition-all"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Dual Preview */}
+                              <div className="p-3 space-y-2 bg-gray-50">
+                                {/* Mobile Preview */}
+                                <div>
+                                  <p className="text-[8px] font-black uppercase opacity-40 mb-1">📱 موبايل (180px)</p>
+                                  <div className="relative w-full overflow-hidden rounded border-2 border-black/20" style={{ height: '90px' }}>
+                                    <img 
+                                      src={b.url} 
+                                      className="w-full h-full object-cover transition-all duration-300"
+                                      style={{ objectPosition: b.position }}
+                                    />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
+                                    {/* Position indicator crosshair */}
+                                    <div className="absolute inset-0 pointer-events-none">
+                                      <div 
+                                        className="absolute w-4 h-4 border-2 border-[var(--c-lime)] rounded-full bg-[var(--c-lime)]/30"
+                                        style={{
+                                          left: b.position.includes('left') ? '8%' : b.position.includes('right') ? '88%' : '46%',
+                                          top: b.position.includes('top') ? '8%' : b.position.includes('bottom') ? '75%' : '42%',
+                                          transform: 'translate(-50%, -50%)'
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Desktop Preview */}
+                                <div>
+                                  <p className="text-[8px] font-black uppercase opacity-40 mb-1">🖥️ ديسكتوب (400px)</p>
+                                  <div className="relative w-full overflow-hidden rounded border-2 border-black/20" style={{ height: '160px' }}>
+                                    <img 
+                                      src={b.url} 
+                                      className="w-full h-full object-cover transition-all duration-300"
+                                      style={{ objectPosition: b.position }}
+                                    />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
+                                    {/* Position indicator crosshair */}
+                                    <div className="absolute inset-0 pointer-events-none">
+                                      <div 
+                                        className="absolute w-5 h-5 border-2 border-[var(--c-lime)] rounded-full bg-[var(--c-lime)]/30"
+                                        style={{
+                                          left: b.position.includes('left') ? '8%' : b.position.includes('right') ? '88%' : '46%',
+                                          top: b.position.includes('top') ? '8%' : b.position.includes('bottom') ? '80%' : '46%',
+                                          transform: 'translate(-50%, -50%)'
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Position Control Grid */}
+                              <div className="p-3 border-t-2 border-black/10 bg-white">
+                                <p className="text-[9px] font-black uppercase opacity-50 mb-2">{t("Adjust Visible Area", "اضبط الجزء الظاهر")}</p>
+                                <div className="grid grid-cols-3 gap-1">
+                                  {positions.map((pos) => (
+                                    <button
+                                      key={pos.value}
+                                      onClick={() => {
+                                        const updated = settings.bannerImages.map((item, i) => {
+                                          const curr = typeof item === 'string' ? { url: item, position: 'center' } : item;
+                                          return i === idx ? { ...curr, position: pos.value } : curr;
+                                        });
+                                        updateSettings({ bannerImages: updated });
+                                      }}
+                                      className={`h-9 font-black text-base border-2 border-black transition-all ${
+                                        b.position === pos.value
+                                          ? 'bg-[var(--c-lime)] shadow-none translate-x-[1px] translate-y-[1px]'
+                                          : 'bg-white hover:bg-gray-100 shadow-[2px_2px_0px_#000] hover:shadow-none hover:translate-x-[1px] hover:translate-y-[1px]'
+                                      }`}
+                                    >
+                                      {pos.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
                      </div>
                    </div>
                 </AdminCard>
@@ -1388,57 +1712,7 @@ export default function AdminDashboard() {
                 </div>
             </div>
           );
-        case "coupons":
-          return (
-            <div className="animate-in fade-in slide-in-from-bottom-3 duration-500 space-y-8" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-               <SectionHeader 
-                  icon={Ticket} 
-                  title={t("Discount Management", "إدارة أكواد الخصم")} 
-                  subtitle={t("Create and manage promotional coupons and seasonal discounts", "إنشاء وإدارة أكواد الخصم الترويجية والتخفيضات الموسمية")}
-                  lang={lang}
-                />
-               
-               <div className="flex justify-end mb-4">
-                  <button onClick={() => addCoupon({ code: "NEWCODE", discountPercent: 0.1, isActive: true })} className="px-8 py-3 bg-[var(--c-orange)] border-4 border-black font-black uppercase text-xs hover:bg-black hover:text-[var(--c-orange)] transition-all shadow-[6px_6px_0px_#000] active:translate-y-1 active:shadow-none"> 
-                    + {t("Add New Coupon", "إضافة كود جديد")} 
-                  </button>
-               </div>
 
-               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                {coupons.map(coupon => (
-                  <AdminCard key={coupon.id} title={coupon.code} icon={Tag} lang={lang} color={coupon.isActive ? "bg-white" : "bg-gray-100 grayscale opacity-60"}>
-                     <div className="space-y-4 pt-2">
-                        <div className={lang === 'ar' ? 'text-right' : ''}>
-                           <label className="text-[10px] font-black uppercase block mb-1 opacity-40">{t("Coupon Code", "كود الخصم")}</label>
-                           <input value={coupon.code} onChange={e => updateCoupon(coupon.id, { code: e.target.value.toUpperCase() })} className="text-2xl font-black uppercase border-b-4 border-black/10 w-full focus:border-black outline-none transition-all" />
-                        </div>
-                        <div className={`flex items-center gap-6 ${lang === 'ar' ? 'flex-row-reverse' : ''}`}>
-                           <div className="flex-1">
-                             <label className="text-[10px] font-black uppercase block mb-1 opacity-40">{t("Discount Amount", "قيمة الخصم")}</label>
-                             <div className="flex items-center gap-2">
-                                <input type="number" step="0.01" value={coupon.discountPercent} onChange={e => updateCoupon(coupon.id, { discountPercent: parseFloat(e.target.value) })} className="text-xl font-black border-b-4 border-black/10 w-full focus:border-black outline-none" />
-                                <span className="font-black text-xl">%</span>
-                             </div>
-                           </div>
-                           <div className="flex flex-col items-center">
-                              <label className="text-[10px] font-black uppercase block mb-1 opacity-40">{t("Active", "مفعل")}</label>
-                              <button 
-                                onClick={() => updateCoupon(coupon.id, { isActive: !coupon.isActive })} 
-                                className={`w-14 h-8 border-4 border-black relative transition-all ${coupon.isActive ? 'bg-[var(--c-lime)]' : 'bg-gray-300'}`}
-                              > 
-                                 <div className={`absolute top-0.5 w-5 h-5 border-2 border-black transition-all ${coupon.isActive ? (lang === 'ar' ? 'left-0.5' : 'right-0.5') : (lang === 'ar' ? 'right-0.5' : 'left-0.5')} bg-white`} /> 
-                              </button>
-                           </div>
-                        </div>
-                        <button onClick={() => removeCoupon(coupon.id)} className="w-full py-3 bg-red-100 text-red-600 font-black uppercase text-[10px] border-2 border-red-600 hover:bg-red-600 hover:text-white transition-all"> 
-                           <Trash2 className="w-4 h-4 inline mr-2" /> {t("Delete Coupon", "حذف الكود")} 
-                        </button>
-                     </div>
-                  </AdminCard>
-                ))}
-              </div>
-            </div>
-          );
         case "stories":
           return (
             <div className="animate-in fade-in slide-in-from-bottom-3 duration-500 space-y-10" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
@@ -1671,8 +1945,8 @@ export default function AdminDashboard() {
                                <div className="flex-1">
                                  <p className="text-[8px] font-black uppercase opacity-60 leading-none mb-1">{t("Quick Gem Control", "تحكم سريع بالجواهر")}</p>
                                  <div className="flex items-center gap-2">
-                                    <button onClick={() => { addGemsToUser(u.id, 100, "إضافة إدارية سريعة"); alert(lang==='ar'?'تمت إضافة 100 جوهرة':'100 Gems Added'); }} className="bg-[var(--c-lime)] text-black px-1.5 py-0.5 text-[8px] font-black border border-white hover:bg-white transition-colors">+100</button>
-                                    <button onClick={() => { addGemsToUser(u.id, -100, "خصم إداري سريع"); alert(lang==='ar'?'تم خصم 100 جوهرة':'100 Gems Deducted'); }} className="bg-red-500 text-white px-1.5 py-0.5 text-[8px] font-black border border-white hover:bg-white hover:text-red-500 transition-colors">-100</button>
+                                    <button onClick={() => { addGemsToUser(u.id, 100, "إضافة إدارية سريعة"); addNotification(t("Gems Added", "تمت إضافة الجواهر"), "+100 Gems", "success"); }} className="bg-[var(--c-lime)] text-black px-1.5 py-0.5 text-[8px] font-black border border-white hover:bg-white transition-colors">+100</button>
+                                    <button onClick={() => { addGemsToUser(u.id, -100, "خصم إداري سريع"); addNotification(t("Gems Deducted", "تم خصم الجواهر"), "-100 Gems", "warning"); }} className="bg-red-500 text-white px-1.5 py-0.5 text-[8px] font-black border border-white hover:bg-white hover:text-red-500 transition-colors">-100</button>
                                  </div>
                                </div>
                              </div>
@@ -2090,7 +2364,211 @@ export default function AdminDashboard() {
                     </div>
               </div>
           );
-      case "monthly":
+        case "coupons":
+        {
+          const activeCoupons = coupons.filter(c => c.isActive).length;
+          
+          return (
+            <div className="animate-in fade-in slide-in-from-bottom-3 duration-500 space-y-8" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+               <SectionHeader 
+                  icon={Ticket} 
+                  title={t("Promotional Coupons", "إدارة الكوبونات والعروض")} 
+                  subtitle={`${coupons.length} ${t("coupons in database", "كوبون في قاعدة البيانات")} (${activeCoupons} ${t("active", "نشط")})`}
+                  lang={lang}
+                />
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                   <div className="lg:col-span-1">
+                      <AdminCard title={editingCouponId ? t("Edit Coupon", "تعديل الكوبون") : t("Create New Coupon", "إنشاء كوبون جديد")} icon={editingCouponId ? Edit3 : Plus} lang={lang}>
+                         <div className="space-y-4 pt-2">
+                            <div>
+                               <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Coupon Code", "كود الخصم")}</label>
+                               <div className="flex gap-2">
+                                 <input 
+                                   value={couponForm.code}
+                                   onChange={(e) => setCouponForm({...couponForm, code: e.target.value.toUpperCase()})}
+                                   placeholder="SAVE50" 
+                                   className="flex-1 border-4 border-black p-3 font-black uppercase text-sm focus:bg-[var(--c-lime)]/5 outline-none" 
+                                 />
+                                 <button
+                                   onClick={() => {
+                                     const randomCode = "AL-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+                                     setCouponForm({ ...couponForm, code: randomCode });
+                                   }}
+                                   className="bg-[var(--c-lime)] text-black px-4 font-black uppercase text-xs border-4 border-black shadow-[4px_4px_0px_#000] active:translate-y-1 active:shadow-none transition-all flex items-center gap-1"
+                                   title="Generate Random Code"
+                                 >
+                                   <Sparkles className="w-4 h-4" />
+                                 </button>
+                               </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                               <div>
+                                  <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Discount", "الخصم")}</label>
+                                  <input 
+                                    type="number" 
+                                    value={couponForm.discount}
+                                    onChange={(e) => setCouponForm({...couponForm, discount: parseInt(e.target.value) || 0})}
+                                    placeholder="50" 
+                                    className="w-full border-4 border-black p-3 font-black text-sm" 
+                                  />
+                               </div>
+                               <div>
+                                  <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Type", "النوع")}</label>
+                                  <select 
+                                    value={couponForm.type}
+                                    onChange={(e) => setCouponForm({...couponForm, type: e.target.value as any})}
+                                    className="w-full border-4 border-black p-3 font-black uppercase text-xs bg-white cursor-pointer"
+                                  >
+                                     <option value="percentage">% Percentage</option>
+                                     <option value="fixed">$ Fixed Amount</option>
+                                  </select>
+                               </div>
+                            </div>
+                            <div>
+                               <label className="block text-[10px] font-black uppercase mb-1 opacity-50">{t("Expiry Date (Optional)", "تاريخ الانتهاء (اختياري)")}</label>
+                               <input 
+                                 type="date" 
+                                 value={couponForm.expiryDate}
+                                 onChange={(e) => setCouponForm({...couponForm, expiryDate: e.target.value})}
+                                 className="w-full border-4 border-black p-3 font-black text-sm" 
+                               />
+                            </div>
+                            
+                            <div className="flex gap-3 pt-2">
+                               <button 
+                                 onClick={() => {
+                                    if(!couponForm.code || !couponForm.discount) return;
+                                    if(editingCouponId) {
+                                       updateCoupon(editingCouponId, couponForm);
+                                       setEditingCouponId(null);
+                                       addNotification(t("Updated", "تم التحديث"), t("Coupon updated successfully", "تم تحديث الكوبون بنجاح"), "success");
+                                    } else {
+                                       addCoupon(couponForm);
+                                       addNotification(t("Created", "تم الإنشاء"), t("New coupon added", "تم إضافة كوبون جديد"), "success");
+                                    }
+                                    setCouponForm({ code: "", discount: 0, type: "percentage", expiryDate: "", isActive: true });
+                                 }}
+                                 className={`flex-1 ${editingCouponId ? 'bg-[var(--c-orange)]' : 'bg-yellow-400'} text-black font-black uppercase py-4 border-4 border-black shadow-[6px_6px_0px_#000] hover:translate-y-1 hover:shadow-none transition-all`}
+                               >
+                                  {editingCouponId ? t("Update Coupon", "تحديث الكوبون") : t("Create Coupon", "إنشاء الكوبون")}
+                               </button>
+                               {editingCouponId && (
+                                 <button 
+                                   onClick={() => {
+                                      setEditingCouponId(null);
+                                      setCouponForm({ code: "", discount: 0, type: "percentage", expiryDate: "", isActive: true });
+                                   }}
+                                   className="px-4 bg-white border-4 border-black font-black flex items-center justify-center shadow-[6px_6px_0px_#000] hover:translate-y-1 hover:shadow-none transition-all"
+                                 >
+                                    <X className="w-6 h-6" />
+                                 </button>
+                               )}
+                            </div>
+                         </div>
+                      </AdminCard>
+                      
+                      <div className="mt-8">
+                         <AdminCard title={t("Coupon Stats", "إحصائيات")} icon={Activity} lang={lang} color="bg-[var(--c-ink)] text-white">
+                            <div className="space-y-4 pt-2">
+                               <div className="flex justify-between items-center border-b border-white/10 pb-2">
+                                  <span className="text-[10px] font-black uppercase opacity-60">{t("Total Created", "إجمالي الأكواد")}</span>
+                                  <span className="font-black text-xl">{coupons.length}</span>
+                               </div>
+                               <div className="flex justify-between items-center border-b border-white/10 pb-2">
+                                  <span className="text-[10px] font-black uppercase opacity-60 text-[var(--c-lime)]">{t("Currently Active", "نشط حالياً")}</span>
+                                  <span className="font-black text-xl text-[var(--c-lime)]">{activeCoupons}</span>
+                               </div>
+                               <div className="flex justify-between items-center">
+                                  <span className="text-[10px] font-black uppercase opacity-60 text-[var(--c-orange)]">{t("Expired", "منتهي")}</span>
+                                  <span className="font-black text-xl text-[var(--c-orange)]">{coupons.length - activeCoupons}</span>
+                               </div>
+                            </div>
+                         </AdminCard>
+                      </div>
+                   </div>
+
+                   <div className="lg:col-span-2">
+                      <AdminCard title={t("Active Coupons", "الكوبونات النشطة")} icon={Ticket} lang={lang}>
+                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+                            {coupons.map(cp => (
+                               <div key={cp.id} className="border-4 border-black p-6 bg-white shadow-[8px_8px_0px_#000] relative overflow-hidden group hover:-translate-y-1 transition-all">
+                                  <div className={`absolute top-0 right-0 w-14 h-14 ${cp.isActive ? 'bg-yellow-400' : 'bg-gray-300'} border-l-4 border-b-4 border-black flex items-center justify-center -rotate-12 translate-x-3 -translate-y-3 group-hover:rotate-0 group-hover:translate-x-0 group-hover:translate-y-0 transition-all`}>
+                                     <Ticket className="w-7 h-7" />
+                                  </div>
+                                  
+                                  <div className={`mb-4 ${lang === 'ar' ? 'text-right' : ''}`}>
+                                    <h4 className="font-black text-2xl uppercase mb-1 tracking-tighter flex items-center gap-2">
+                                       {cp.code}
+                                       <button 
+                                         onClick={() => { navigator.clipboard.writeText(cp.code); addNotification(t("Copied", "تم النسخ"), cp.code, "info"); }}
+                                         className="p-1 hover:bg-black/5 rounded transition-colors"
+                                       >
+                                          <Copy className="w-4 h-4 opacity-30" />
+                                       </button>
+                                    </h4>
+                                    <div className="flex items-center gap-2">
+                                       <span className="text-sm font-black text-black/80">
+                                          {cp.discount}{cp.type === 'percentage' ? '%' : ' ' + settings.currencySymbol} OFF
+                                       </span>
+                                       <span className={`text-[8px] font-black uppercase px-2 py-0.5 border-2 border-black ${cp.isActive ? 'bg-[var(--c-lime)]' : 'bg-red-500 text-white'}`}>
+                                          {cp.isActive ? 'Active' : 'Expired'}
+                                       </span>
+                                    </div>
+                                  </div>
+
+                                  {cp.expiryDate && (
+                                     <p className={`text-[10px] font-bold opacity-40 mb-4 flex items-center gap-1 ${lang === 'ar' ? 'flex-row-reverse' : ''}`}>
+                                        <Clock className="w-3 h-3" />
+                                        {t("Expires:", "تنتهي في:")} {new Date(cp.expiryDate).toLocaleDateString()}
+                                     </p>
+                                  )}
+                                  
+                                  <div className="flex items-center gap-2 border-t-4 border-black border-dashed pt-4 mt-2">
+                                     <button 
+                                       onClick={() => {
+                                          setEditingCouponId(cp.id);
+                                          setCouponForm({
+                                             code: cp.code,
+                                             discount: cp.discount,
+                                             type: cp.type,
+                                             expiryDate: cp.expiryDate || "",
+                                             isActive: cp.isActive
+                                          });
+                                          // Scroll form into view if needed
+                                       }} 
+                                       className="flex-1 bg-black text-white py-2 font-black uppercase text-[10px] border-2 border-black hover:bg-[var(--c-lime)] hover:text-black transition-all flex items-center justify-center gap-1"
+                                     >
+                                        <Edit3 className="w-3 h-3" /> {t("Edit", "تعديل")}
+                                     </button>
+                                     <button 
+                                       onClick={() => updateCoupon(cp.id, { isActive: !cp.isActive })} 
+                                       className={`px-3 py-2 border-2 border-black font-black uppercase text-[10px] transition-all ${cp.isActive ? 'bg-white hover:bg-red-100' : 'bg-[var(--c-lime)] hover:bg-black hover:text-white'}`}
+                                     >
+                                        {cp.isActive ? t("Deactivate", "تعطيل") : t("Activate", "تفعيل")}
+                                     </button>
+                                     {cp.code !== "WELCOME" && (
+                                       <button onClick={() => removeCoupon(cp.id)} className="w-10 h-10 border-2 border-black flex items-center justify-center text-red-600 hover:bg-red-600 hover:text-white transition-colors shadow-[2px_2px_0px_#000] active:translate-y-0.5 active:shadow-none">
+                                          <Trash2 className="w-4 h-4" />
+                                       </button>
+                                     )}
+                                  </div>
+                               </div>
+                            ))}
+                            {coupons.length === 0 && (
+                               <div className="col-span-full py-20 border-8 border-dashed border-black/10 flex flex-col items-center justify-center opacity-20">
+                                  <Ticket className="w-16 h-16 mb-4" />
+                                  <p className="font-black uppercase text-xl">No coupons found</p>
+                               </div>
+                            )}
+                         </div>
+                      </AdminCard>
+                   </div>
+                </div>
+            </div>
+          );
+        }
+        case "monthly":
         return (
           <div className="animate-in fade-in slide-in-from-bottom-3 duration-500 space-y-8" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
             <SectionHeader 
@@ -2114,29 +2592,63 @@ export default function AdminDashboard() {
                      <div className="flex items-center justify-between p-4 border-4 border-black bg-gray-50">
                         <div>
                            <p className="text-[10px] font-black uppercase opacity-50">{t("Store Accessibility", "إمكانية دخول المتجر")}</p>
-                           <p className="font-black text-lg">{isMonthlyOpen ? t("ACTIVE", "نشط") : t("CLOSED", "مغلق")}</p>
+                           <p className="font-black text-lg">{isEventActive ? t("ACTIVE", "نشط") : t("CLOSED", "مغلق")}</p>
                         </div>
-                        <div className={`w-4 h-4 rounded-full border-2 border-black ${isMonthlyOpen ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></div>
+                        <div className={`w-4 h-4 rounded-full border-2 border-black ${isEventActive ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></div>
                      </div>
 
                      <div className="grid grid-cols-1 gap-4">
-                        <button className="w-full bg-black text-white py-4 font-black uppercase text-sm border-4 border-black hover:bg-[var(--c-lime)] hover:text-black transition-all shadow-[6px_6px_0px_var(--c-lime)]">
-                           {t("TOGGLE EVENT STATUS", "تفعيل / إيقاف الحدث")}
+                        <button 
+                          onClick={() => {
+                            setEventActive(!isEventActive);
+                            addNotification("تم التحديث", isEventActive ? "تم إيقاف المتجر الشهري" : "تم تفعيل المتجر الشهري", "info");
+                          }}
+                          className="w-full bg-black text-white py-4 font-black uppercase text-sm border-4 border-black hover:bg-[var(--c-lime)] hover:text-black transition-all shadow-[6px_6px_0px_var(--c-lime)]"
+                        >
+                           {isEventActive ? t("STOP EVENT", "إيقاف المتجر الشهري") : t("START EVENT", "تفعيل المتجر الشهري")}
+                        </button>
+                        <button 
+                          onClick={() => {
+                            if (window.confirm("هل أنت متأكد من إعادة تهيئة المتجر؟ سيتم حذف بيانات الخصم لجميع المستخدمين وبدء الحدث من جديد.")) {
+                              resetEvent();
+                            }
+                          }}
+                          className="w-full bg-red-500 text-white py-3 font-black uppercase text-xs border-4 border-black hover:bg-red-600 transition-all shadow-[4px_4px_0px_#000]"
+                        >
+                           {t("RESET STORE DATA", "إعادة تهيئة المتجر")}
                         </button>
                      </div>
 
                      <div className="p-4 border-4 border-black border-dashed">
-                        <label className="block text-[10px] font-black uppercase mb-2 opacity-50">{t("Active Games for this Month", "الألعاب المفعلة لهذا الشهر")}</label>
-                        <div className="flex flex-wrap gap-2">
-                           {monthlyGames.map(gid => (
-                             <span key={gid} className="bg-black text-white px-3 py-1 font-black text-[10px] uppercase border-2 border-black">
-                               {gid}
-                             </span>
-                           ))}
+                        <label className="block text-[10px] font-black uppercase mb-4 opacity-50">{t("Select Active Games & Services", "تحديد الألعاب والخدمات المفعلة")}</label>
+                        <div className="max-h-60 overflow-y-auto space-y-2 pr-2 custom-scrollbar">
+                           {games.map(game => {
+                             const isSelected = monthlyGames.includes(game.id);
+                             return (
+                               <label key={game.id} className={`flex items-center gap-3 p-2 border-2 cursor-pointer transition-colors ${isSelected ? 'border-[var(--c-lime)] bg-[var(--c-lime)]/10' : 'border-black/10 hover:border-black/30'}`}>
+                                 <input 
+                                   type="checkbox" 
+                                   checked={isSelected}
+                                   onChange={(e) => {
+                                      if (e.target.checked) {
+                                        setActiveGames([...monthlyGames, game.id]);
+                                      } else {
+                                        setActiveGames(monthlyGames.filter(id => id !== game.id));
+                                      }
+                                   }}
+                                   className="w-4 h-4 accent-black"
+                                 />
+                                 <div className="flex-1 flex items-center justify-between">
+                                    <span className="text-xs font-black uppercase">{lang === 'ar' ? (game.nameAr || game.name) : game.name}</span>
+                                    <span className="text-[8px] font-bold opacity-50 px-2 py-0.5 bg-black/5">{game.section || 'GAMES'}</span>
+                                 </div>
+                               </label>
+                             );
+                           })}
+                           {games.length === 0 && (
+                             <p className="text-xs font-bold text-center opacity-50 py-4">{t("No games available.", "لا توجد ألعاب مضافة.")}</p>
+                           )}
                         </div>
-                        <button className="mt-4 text-[10px] font-black uppercase underline hover:text-[var(--c-orange)] transition-colors">
-                           {t("Edit Games List", "تعديل قائمة الألعاب")}
-                        </button>
                      </div>
                   </div>
                </AdminCard>
@@ -2335,6 +2847,14 @@ export default function AdminDashboard() {
               colorClass="bg-yellow-400"
             />
             <NavButton 
+              id="monthly" 
+              active={(activeTab as string) === 'monthly'} 
+              icon={Calendar} 
+              label={t("Monthly Store", "متجر الشهر")} 
+              onClick={setActiveTab}
+              colorClass="bg-pink-400"
+            />
+            <NavButton 
               id="complaints" 
               active={(activeTab as string) === 'complaints'} 
               icon={AlertTriangle} 
@@ -2411,6 +2931,9 @@ export default function AdminDashboard() {
             <CommunityChat otherUserId={activeAdminChat.id} otherUserName={`Supervision: ${activeAdminChat.name}`} postId={activeAdminChat.postId} onClose={() => setActiveAdminChat(null)} />
           </div>
         )}
+
+        {/* Admin Guide Integration */}
+        <AdminGuide activeTab={activeTab} setActiveTab={setActiveTab} />
       </div>
     );
 }

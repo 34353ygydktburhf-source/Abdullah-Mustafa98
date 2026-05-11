@@ -147,6 +147,16 @@ const FAQ_DATA = [
     id: "q_community_hidden_contact",
     en: { q: "How to add my contact info safely?", a: "When adding a new post in the community to sell an account, use the 'Secret Contact (Admin Only)' field to put your WhatsApp or FB link. This ensures ONLY the Lord Team can see your private info, protecting you from scammers while allowing us to contact you." },
     ar: { q: "كيف أضيف رقم تواصلي في المجتمع بأمان؟", a: "لحمايتك من المحتالين، وفرنا حقل 'بيانات تواصل (للإدارة فقط)' عند نشر إعلانك في المجتمع. وضعك لرقمك أو رابط تواصلك في هذا الحقل يضمن أن طاقم اللورد فقط هو من يراه ويمكنه التواصل معك بشكل خاص لتأمين العملية بأعلى درجات الأمان." }
+  },
+  {
+    id: "q_community_exclusive",
+    en: { q: "What are Exclusive Bundles?", a: "Exclusive Bundles are high-value, hand-picked game packages (like PUBG UC or Genshin accounts) that offer the best prices in the market. These orders are handled via private Service Chat or WhatsApp for maximum security." },
+    ar: { q: "ما هي الحزم الحصرية (Exclusive Bundles)؟", a: "الحزم الحصرية هي باقات ألعاب عالية القيمة ومختارة بعناية (مثل شدات ببجي أو حسابات جنشن) تقدم أفضل الأسعار في السوق. يتم التعامل مع هذه الطلبات عبر دردشة الخدمة الخاصة أو الواتساب لضمان أعلى مستويات الأمان." }
+  },
+  {
+    id: "q_whatsapp_direct",
+    en: { q: "Can I contact via WhatsApp directly?", a: "Yes! Every game and premium service has a direct 'WhatsApp Contact' button. This allows you to ask about specific items and get instant human response from our agents." },
+    ar: { q: "هل يمكنني التواصل عبر واتساب مباشرة؟", a: "نعم! كل لعبة وخدمة مميزة تحتوي على زر 'تواصل عبر واتساب' مباشر. هذا يسمح لك بالاستفسار عن عناصر محددة والحصول على رد بشري فوري من وكلائنا." }
   }
 ];
 
@@ -400,6 +410,18 @@ export function FaqChatWidget() {
          actions = [{
            label: lang === "en" ? "Read Safety Rules 🛡️" : "اقرأ ميثاق الأمان 🛡️",
            faqId: "community_rules"
+         }];
+      } else if (faqId === "q_community_exclusive") {
+         actions = [{
+           label: lang === "en" ? "Browse Top Games 🎮" : "تصفح أفضل الألعاب 🎮",
+           url: "/games",
+           className: "pulse-gold"
+         }];
+      } else if (faqId === "q_whatsapp_direct") {
+         actions = [{
+           label: lang === "en" ? "Open WhatsApp Support 🟢" : "فتح دعم الواتساب 🟢",
+           url: `https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent("مرحباً اللورد، لدي استفسار بخصوص أحد المنتجات")}`,
+           icon: "whatsapp"
          }];
       }
 
@@ -722,9 +744,20 @@ export function FaqChatWidget() {
                             </div>
                          </div>
                          <div className="flex justify-center">
-                            <div className="w-12 h-12 border-4 border-[var(--c-ink)] rounded-full flex items-center justify-center -rotate-12 bg-white">
-                               <Crown className="w-6 h-6 text-yellow-500" />
-                            </div>
+                             <div className="w-28 h-28 border-8 border-double border-[var(--c-ink)] rounded-full flex items-center justify-center -rotate-12 bg-white shadow-[8px_8px_0px_rgba(0,0,0,0.05)] relative group mx-auto mb-4 mt-2">
+                                <Crown className="w-12 h-12 text-yellow-500 transition-transform group-hover:scale-110 drop-shadow-[0_2px_4px_rgba(0,0,0,0.1)]" />
+                                <div className="absolute inset-0 flex items-center justify-center">
+                                   <svg viewBox="0 0 100 100" className="w-full h-full animate-[spin_20s_linear_infinite]">
+                                      <path id="stampPath" d="M 50, 50 m -35, 0 a 35,35 0 1,1 70,0 a 35,35 0 1,1 -70,0" fill="none" />
+                                      <text className="text-[9px] font-black uppercase fill-[var(--c-ink)] opacity-40">
+                                         <textPath xlinkHref="#stampPath">AL LORD OFFICIAL • 100% VERIFIED • SECURITY • </textPath>
+                                      </text>
+                                   </svg>
+                                </div>
+                                <div className="absolute -bottom-2 -right-2 bg-red-600 text-white text-[8px] font-black px-2 py-0.5 border-2 border-black rotate-12 shadow-[2px_2px_0px_#000]">
+                                   OFFICIAL
+                                </div>
+                             </div>
                          </div>
                          <p className="text-[8px] font-bold text-center mt-3 opacity-40 uppercase tracking-widest">{t("Trusted Provider Since 2021", "مزود موثوق منذ 2021")}</p>
                        </div>

@@ -3,13 +3,15 @@ import React, { createContext, useContext, useState } from "react";
 export interface Coupon {
   id: string;
   code: string;
-  discountPercent: number; // e.g. 0.15 for 15%
+  discount: number;
+  type: "percentage" | "fixed";
+  expiryDate?: string;
   isActive: boolean;
 }
 
 const DEFAULT_COUPONS: Coupon[] = [
-  { id: "c1", code: "LORD15", discountPercent: 0.15, isActive: true },
-  { id: "c2", code: "WELCOME", discountPercent: 0.10, isActive: true }
+  { id: "c1", code: "LORD15", discount: 15, type: "percentage", isActive: true },
+  { id: "c2", code: "WELCOME", discount: 20, type: "fixed", isActive: true }
 ];
 
 interface CouponContextType {
@@ -31,7 +33,14 @@ export const useCoupons = () => {
 export const CouponProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [coupons, setCoupons] = useState<Coupon[]>(() => {
     const stored = localStorage.getItem("al-lord-coupons");
-    return stored ? JSON.parse(stored) : DEFAULT_COUPONS;
+    const parsed = stored ? JSON.parse(stored) : DEFAULT_COUPONS;
+    
+    // Ensure WELCOME coupon always exists
+    if (!parsed.find((c: Coupon) => c.code === "WELCOME")) {
+      const welcomeCoupon = DEFAULT_COUPONS.find(c => c.code === "WELCOME");
+      if (welcomeCoupon) parsed.push(welcomeCoupon);
+    }
+    return parsed;
   });
 
   const saveCoupons = (newCoupons: Coupon[]) => {
@@ -53,7 +62,17 @@ export const CouponProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const validateCoupon = (code: string) => {
-    const found = coupons.find((c) => c.code.toUpperCase() === code.trim().toUpperCase() && c.isActive);
+    const found = coupons.find((c) => {
+      const isCodeMatch = c.code.toUpperCase() === code.trim().toUpperCase() && c.isActive;
+      if (!isCodeMatch) return false;
+      
+      if (c.expiryDate) {
+        const expiry = new Date(c.expiryDate);
+        if (expiry < new Date()) return false;
+      }
+      
+      return true;
+    });
     return found || null;
   };
 

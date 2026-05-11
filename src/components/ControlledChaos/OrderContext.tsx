@@ -3,6 +3,17 @@ import { useNotifications, NotificationType } from "./NotificationContext";
 
 export type OrderStatus = "pending" | "processing" | "done" | "rejected";
 
+export interface OrderMessage {
+  id: string;
+  sender: 'user' | 'admin' | 'system';
+  text: string;
+  timestamp: string;
+  attachment?: string;
+  type?: 'text' | 'link' | 'action' | 'quick_reply' | 'video';
+  metadata?: any;
+  quickReplies?: string[];
+}
+
 export interface Order {
   id: string;
   userId: string;
@@ -14,20 +25,29 @@ export interface Order {
   packagePrice: number;
   quantity: number;
   totalPrice: number;
-  fields: Record<string, string>; // PlayerID, etc.
+  fields: Record<string, string>;
   paymentMethod: string;
-  senderInfo?: string; // The number/account they transferred from
+  senderInfo?: string;
   status: OrderStatus;
   timestamp: string;
-  screenshot?: string; // Base64 proof of transfer
-  adminNote?: string; // Message from admin about this status
+  screenshot?: string;
+  adminNote?: string;
+  type: 'standard' | 'service';
+  messages?: OrderMessage[];
+  lastReadByAdmin?: string;
+  lastReadByUser?: string;
+  couponCode?: string;
+  couponDiscount?: number;
+  proofScreenshot?: string;
 }
 
 interface OrderContextType {
   orders: Order[];
-  addOrder: (order: Omit<Order, "id" | "status" | "timestamp">) => string;
-  updateOrderStatus: (id: string, status: OrderStatus, note?: string) => void;
+  addOrder: (order: Omit<Order, "id" | "status" | "timestamp" | "messages">) => string;
+  updateOrderStatus: (id: string, status: OrderStatus, adminNote?: string, proofImage?: string) => void;
   deleteOrder: (id: string) => void;
+  addChatMessage: (orderId: string, sender: 'user' | 'admin' | 'system', text: string, type?: 'text' | 'link' | 'action' | 'quick_reply' | 'video', metadata?: any, quickReplies?: string[]) => void;
+  markAsRead: (orderId: string, role: 'user' | 'admin') => void;
 }
 
 const OrderContext = createContext<OrderContextType | undefined>(undefined);
@@ -60,27 +80,110 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     }
   }, [orders]);
 
-  const addOrder = (orderData: Omit<Order, "id" | "status" | "timestamp">): string => {
+  // Auto-delete chat 30 mins after shipped sticker
+  useEffect(() => {
+    const checkTimers = setInterval(() => {
+      setOrders(prev => {
+        let changed = false;
+        const newOrders = prev.map(order => {
+          if (!order.messages || order.messages.length === 0) return order;
+          const shippedMsg = [...order.messages].reverse().find(m => m.metadata?.sticker === 'shipped');
+          if (shippedMsg) {
+            const timePassed = Date.now() - new Date(shippedMsg.timestamp).getTime();
+            if (timePassed > 30 * 60 * 1000) { // 30 minutes
+              changed = true;
+              return { ...order, messages: [] };
+            }
+          }
+          return order;
+        });
+        return changed ? newOrders : prev;
+      });
+    }, 60000); // Check every minute
+    return () => clearInterval(checkTimers);
+  }, []);
+
+  const addOrder = (orderData: Omit<Order, "id" | "status" | "timestamp" | "messages">): string => {
     const orderId = "ORD-" + Math.floor(100000 + Math.random() * 900000);
     const newOrder: Order = {
       ...orderData,
       id: orderId,
       status: "pending",
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      messages: []
     };
     setOrders(prev => [newOrder, ...prev]);
 
     // Initial notification for user
+    const isService = orderData.type === 'service';
     addNotification(
-      "تم استلام طلبك! 🎮", 
-      `طلبك رقم ${orderId} قيد المراجعة الآن. سنقوم بإبلاغك فور تحديث الحالة.`,
-      "info"
+      isService ? "تم فتح تذكرة طلب خدمة! 💬" : "تم استلام طلبك! 🎮", 
+      isService 
+        ? `طلبك رقم ${orderId} قيد الانتظار. سيقوم المسؤول بالرد عليك قريباً في الدردشة.`
+        : `طلبك رقم ${orderId} قيد المراجعة الآن. سنقوم بإبلاغك فور تحديث الحالة.`,
+      "info",
+      isService ? `/profile?chat=${orderId}` : undefined
     );
+
+    // Seed initial interactive messages for services
+    if (isService) {
+       setTimeout(() => {
+         addChatMessage(orderId, 'system', "مرحباً بك في نظام الطلبات المباشرة! كيف يمكننا مساعدتك اليوم؟", 'quick_reply', {}, 
+           ["أريد معرفة الأسعار", "متى يتم التسليم؟", "هل يوجد خصومات حالياً؟", "تحدث مع المسؤول"]);
+       }, 1000);
+    }
 
     return orderId;
   };
 
-  const updateOrderStatus = (id: string, status: OrderStatus, note?: string) => {
+  const addChatMessage = (orderId: string, sender: 'user' | 'admin' | 'system', text: string, type: 'text' | 'link' | 'action' | 'quick_reply' | 'video' = 'text', metadata?: any, quickReplies?: string[]) => {
+    setOrders(prev => prev.map(order => {
+      if (order.id === orderId) {
+        const newMessage: OrderMessage = {
+          id: "MSG-" + Math.random().toString(36).substring(2, 9),
+          sender,
+          text,
+          timestamp: new Date().toISOString(),
+          type,
+          metadata,
+          quickReplies
+        };
+        const updatedMessages = [...(order.messages || []), newMessage];
+        
+        // If admin sends message, notify user
+        if (sender === 'admin') {
+          addNotification(
+            "رسالة جديدة من المسؤول 💬",
+            `لديك رد جديد على طلبك رقم ${orderId}: ${text.substring(0, 30)}...`,
+            "info",
+            `/profile?chat=${orderId}`
+          );
+        }
+
+        return { 
+          ...order, 
+          messages: updatedMessages,
+          lastReadByAdmin: sender === 'admin' ? new Date().toISOString() : order.lastReadByAdmin,
+          lastReadByUser: sender === 'user' ? new Date().toISOString() : order.lastReadByUser
+        };
+      }
+      return order;
+    }));
+  };
+
+  const markAsRead = (orderId: string, role: 'user' | 'admin') => {
+    setOrders(prev => prev.map(order => {
+      if (order.id === orderId) {
+        return {
+          ...order,
+          [role === 'user' ? 'lastReadByUser' : 'lastReadByAdmin']: new Date().toISOString()
+        };
+      }
+      return order;
+    }));
+  };
+
+  const updateOrderStatus = (id: string, status: OrderStatus, note?: string, proofImage?: string) => {
     setOrders(prev => prev.map(order => {
       if (order.id === id) {
         const oldStatus = order.status;
@@ -102,9 +205,10 @@ export function OrderProvider({ children }: { children: ReactNode }) {
             message = `طلبك رقم ${id} قيد التنفيذ الآن. يرجى الانتظار قليلاً.`;
           }
 
-          addNotification(title, message, type);
+          const targetPage = `/profile?order=${order.id}`;
+          addNotification(title, message, type, targetPage, proofImage);
         }
-        return { ...order, status, adminNote: note || order.adminNote };
+        return { ...order, status, adminNote: note || order.adminNote, proofScreenshot: proofImage || order.proofScreenshot };
       }
       return order;
     }));
@@ -125,7 +229,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <OrderContext.Provider value={{ orders, addOrder, updateOrderStatus, deleteOrder }}>
+    <OrderContext.Provider value={{ orders, addOrder, updateOrderStatus, deleteOrder, addChatMessage, markAsRead }}>
       {children}
     </OrderContext.Provider>
   );

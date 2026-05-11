@@ -9,10 +9,13 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
   const { notifications, markAsRead, markAllAsRead, clearAll, unreadCount } = useNotifications();
   const { t, lang } = useLang();
   const navigate = useNavigate();
+  const [selectedImage, setSelectedImage] = React.useState<string | null>(null);
 
   const handleNotifClick = (notif: Notification) => {
     markAsRead(notif.id);
-    if (notif.targetPage) {
+    if (notif.proofScreenshot) {
+      setSelectedImage(notif.proofScreenshot);
+    } else if (notif.targetPage) {
       navigate(notif.targetPage);
       onClose();
     }
@@ -36,6 +39,7 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
   };
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
@@ -113,7 +117,10 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
               )}
 
               {/* List */}
-              <div className="flex-1 overflow-y-auto p-4 md:p-6 custom-scrollbar space-y-4 bg-white/30 backdrop-blur-sm">
+              <div 
+                data-lenis-prevent
+                className="flex-1 overflow-y-auto p-4 md:p-6 custom-scrollbar space-y-4 bg-white/30 backdrop-blur-sm min-h-0"
+              >
                 {notifications.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center py-20">
                      <div className="w-16 h-16 md:w-20 md:h-20 bg-black/5 rounded-full flex items-center justify-center mb-6 border-4 border-dashed border-black/20">
@@ -156,6 +163,21 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
                             <h4 className="font-black text-xs md:text-sm uppercase leading-tight mb-1 truncate group-hover:text-[var(--c-purple)] transition-colors">{notif.title}</h4>
                             <p className="text-[10px] md:text-xs font-bold leading-snug opacity-80 line-clamp-2">{notif.message}</p>
                             
+                            {notif.proofScreenshot && (
+                              <div className="mt-3 p-2 bg-black/5 border-2 border-black border-dashed">
+                                <div className="flex items-center gap-1.5 mb-2 text-[9px] font-black uppercase opacity-60">
+                                  <CheckCircle className="w-3 h-3 text-green-600" />
+                                  {t("Proof of Delivery Attached", "سكرين إثبات الشحن مرفق")}
+                                </div>
+                                <div className="relative aspect-video w-full border-2 border-black overflow-hidden bg-black group-hover:border-[var(--c-lime)] transition-colors" onClick={(e) => { e.stopPropagation(); setSelectedImage(notif.proofScreenshot!); }}>
+                                  <img src={notif.proofScreenshot} className="w-full h-full object-contain" />
+                                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <span className="text-white text-[10px] font-black uppercase tracking-widest">{t("View Full", "عرض بالكامل")}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                            
                             {notif.targetPage && (
                               <div className="mt-4 pt-3 border-t-2 border-black/5 flex justify-end">
                                  <button className="text-[9px] md:text-[10px] font-black uppercase flex items-center gap-1 bg-black text-white px-3 py-1.5 hover:bg-[var(--c-lime)] hover:text-black transition-colors">
@@ -181,5 +203,76 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
         </div>
       )}
     </AnimatePresence>
+    
+    {/* Lightbox Modal */}
+    <AnimatePresence>
+      {selectedImage && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm" onClick={() => setSelectedImage(null)}>
+           <motion.button 
+             initial={{ opacity: 0, scale: 0.5 }}
+             animate={{ opacity: 1, scale: 1 }}
+             exit={{ opacity: 0, scale: 0.5 }}
+             className="absolute top-6 right-6 w-12 h-12 bg-white border-4 border-black flex items-center justify-center shadow-[4px_4px_0px_#000] hover:bg-[var(--c-lime)] transition-all z-50"
+           >
+             <X className="w-6 h-6" />
+           </motion.button>
+           
+           <motion.div 
+             initial={{ opacity: 0, scale: 0.9 }}
+             animate={{ opacity: 1, scale: 1 }}
+             exit={{ opacity: 0, scale: 0.9 }}
+             className="relative max-w-4xl max-h-[90vh] border-8 border-white shadow-[20px_20px_0px_rgba(0,0,0,0.5)] overflow-hidden"
+             onClick={(e) => e.stopPropagation()}
+           >
+             <img src={selectedImage} className="max-w-full max-h-[85vh] object-contain bg-black" />
+             <div className="bg-white p-4 border-t-4 border-black flex flex-wrap items-center justify-between gap-4">
+                 <div className="flex items-center gap-3">
+                    <div className="w-16 h-16 border-4 border-double border-red-600 rounded-full flex items-center justify-center -rotate-12 bg-white text-red-600 font-black leading-none text-center shadow-[4px_4px_0px_rgba(220,38,38,0.1)] relative group shrink-0">
+                       <div className="flex flex-col items-center group-hover:scale-110 transition-transform">
+                          <span className="text-[7px] md:text-[8px] opacity-70">OFFICIAL</span>
+                          <span className="text-[9px] md:text-[11px] tracking-tighter">VERIFIED</span>
+                          <span className="text-[6px] md:text-[7px] opacity-70">LORD STORE</span>
+                       </div>
+                       <div className="absolute inset-0 border-2 border-red-600/20 rounded-full animate-ping opacity-20" />
+                    </div>
+                    <div className="flex flex-col">
+                      <p className="font-black uppercase text-[10px] md:text-xs tracking-widest">{t("Order Completion Proof", "إثبات اكتمال الطلب")}</p>
+                      <p className="text-[8px] md:text-[10px] font-bold opacity-50 uppercase">{t("Verified by Lord Admin", "موثق من قبل إدارة اللورد")}</p>
+                    </div>
+                 </div>
+                <div className="flex items-center gap-2">
+                  {notifications.find(n => n.proofScreenshot === selectedImage)?.targetPage && (
+                    <button 
+                      onClick={() => {
+                        const target = notifications.find(n => n.proofScreenshot === selectedImage)?.targetPage;
+                        if (target) {
+                          navigate(target);
+                          setSelectedImage(null);
+                          onClose();
+                        }
+                      }}
+                      className="bg-[var(--c-purple)] text-white px-4 py-2 text-[10px] font-black uppercase border-2 border-black hover:bg-black transition-all"
+                    >
+                      {t("View Order Details", "عرض تفاصيل الطلب")}
+                    </button>
+                  )}
+                  <button 
+                    onClick={() => {
+                      const a = document.createElement('a');
+                      a.href = selectedImage;
+                      a.download = `proof-${Date.now()}.png`;
+                      a.click();
+                    }}
+                    className="bg-black text-white px-4 py-2 text-[10px] font-black uppercase border-2 border-black hover:bg-[var(--c-lime)] hover:text-black transition-all"
+                  >
+                    {t("Download", "تحميل")}
+                  </button>
+                </div>
+             </div>
+           </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+    </>
   );
 }

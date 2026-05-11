@@ -10,12 +10,13 @@ export interface Notification {
   timestamp: string;
   isRead: boolean;
   targetPage?: string;
+  proofScreenshot?: string;
 }
 
 interface NotificationContextType {
   notifications: Notification[];
   unreadCount: number;
-  addNotification: (title: string, message: string, type?: NotificationType, targetPage?: string) => void;
+  addNotification: (title: string, message: string, type?: NotificationType, targetPage?: string, proofScreenshot?: string) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   clearAll: () => void;
@@ -50,7 +51,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
   }, [notifications]);
 
-  const addNotification = (title: string, message: string, type: NotificationType = "info", targetPage?: string) => {
+  const addNotification = (title: string, message: string, type: NotificationType = "info", targetPage?: string, proofScreenshot?: string) => {
     const newNotif: Notification = {
       id: Math.random().toString(36).substring(2, 9),
       title,
@@ -58,7 +59,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       type,
       timestamp: new Date().toISOString(),
       isRead: false,
-      targetPage
+      targetPage,
+      proofScreenshot
     };
     setNotifications(prev => [newNotif, ...prev]);
   };

@@ -5,15 +5,16 @@ import { useGames } from "@/components/ControlledChaos/GamesContext";
 import { GlobalStyles } from "@/components/ControlledChaos/GlobalStyles";
 import { 
   Flame, Trophy, Timer, ArrowLeft, RotateCcw, CheckCircle, 
-  AlertTriangle, Lock, Sparkles, ShoppingBag, Gem
+  AlertTriangle, Lock, Sparkles, ShoppingBag, Gem, Info
 } from "lucide-react";
 import gsap from "gsap";
 import { Link, useNavigate } from "react-router-dom";
 import { GemIcon } from "@/components/ControlledChaos/GemIcon";
+import { NavDropdown } from "@/components/ControlledChaos/NavDropdown";
 
 export default function MonthlyStorePage() {
   const { 
-    status, discount, activeGames, timeLeft, spin, confirmDiscount, burnChance, closeStore 
+    status, discount, activeGames, timeLeft, spin, confirmDiscount, selectGame, selectedGameId, burnChance, closeStore 
   } = useMonthlyStore();
   const { t, lang } = useLang();
   const { games } = useGames();
@@ -33,25 +34,28 @@ export default function MonthlyStorePage() {
     const h = Math.floor((seconds % (24 * 3600)) / 3600);
     const m = Math.floor((seconds % 3600) / 60);
     const s = seconds % 60;
-    return `${d}d ${h}h ${m}m ${s}s`;
+    return `${d}d ${h}m ${s}s`;
   };
 
   useEffect(() => {
-    if (status === 'spinning') {
-      const tl = gsap.timeline();
-      tl.to(spinnerRef.current, {
-        rotate: 1440 + Math.random() * 360,
+    if (status === 'spinning' && discount !== null) {
+      const counter = { val: 0 };
+      gsap.to(counter, {
+        val: discount,
         duration: 3,
-        ease: "power4.inOut",
-        onComplete: () => {
-          // Discount is already set in context by the spin() function
+        ease: "power2.inOut",
+        onUpdate: () => {
+          if (spinnerRef.current) {
+            const display = spinnerRef.current.querySelector(".discount-value");
+            if (display) display.textContent = Math.floor(counter.val).toString();
+          }
         }
       });
     }
-  }, [status]);
+  }, [status, discount]);
 
   const handleExitAttempt = (e: React.MouseEvent | any) => {
-    if (status === 'spinning' || status === 'idle') {
+    if (status === 'spinning' || status === 'idle' || (status === 'confirmed' && !selectedGameId)) {
       e.preventDefault();
       setShowExitWarning(true);
       setExitCountdown(10);
@@ -79,44 +83,73 @@ export default function MonthlyStorePage() {
   const selectedGamesData = games.filter(g => activeGames.includes(g.id));
 
   return (
-    <div className="min-h-screen bg-[#050505] text-white selection:bg-[var(--c-lime)] selection:text-black overflow-x-hidden relative">
+    <div className="min-h-screen bg-[#fffbf0] text-black selection:bg-purple-200 overflow-x-hidden relative">
       <GlobalStyles />
       <style>{`
-        .brutal-border { border: 4px solid white; box-shadow: 10px 10px 0px #000; }
-        .brutal-glow { filter: drop-shadow(0 0 10px var(--c-lime)); }
-        .bg-grid { background-image: radial-gradient(rgba(204,255,0,0.1) 1px, transparent 1px); background-size: 40px 40px; }
-        @keyframes pulse-red { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.6; } }
+        .celebratory-card {
+          background: white;
+          border: 4px solid black;
+          box-shadow: 10px 10px 0px #b084ff;
+          transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        .celebratory-card:hover {
+          transform: translate(-4px, -4px);
+          box-shadow: 14px 14px 0px #ff5e00;
+        }
+        .bg-grid-light { 
+          background-image: radial-gradient(rgba(0,0,0,0.05) 1px, transparent 1px); 
+          background-size: 30px 30px; 
+        }
+        @keyframes confetti-fall {
+          0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
+          100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+        .confetti {
+          position: absolute; width: 10px; height: 10px;
+          animation: confetti-fall 4s linear infinite;
+        }
       `}</style>
+
+      {/* Confetti Overlay (only when confirmed) */}
+      {(status === 'confirmed' || selectedGameId) && (
+        <div className="fixed inset-0 pointer-events-none z-[50] overflow-hidden">
+           {[...Array(30)].map((_, i) => (
+             <div 
+               key={i} 
+               className="confetti" 
+               style={{ 
+                 left: `${Math.random() * 100}%`, 
+                 backgroundColor: ['#ff5e00', '#b084ff', '#ccff00', '#000'][Math.floor(Math.random()*4)],
+                 animationDelay: `${Math.random() * 4}s`,
+                 animationDuration: `${3 + Math.random() * 2}s`
+               }} 
+             />
+           ))}
+        </div>
+      )}
 
       {/* Exit Warning Overlay */}
       {showExitWarning && (
-        <div className="fixed inset-0 z-[1000] bg-red-600/90 backdrop-blur-xl flex items-center justify-center p-6">
-          <div className="bg-black border-8 border-white p-8 md:p-12 max-w-2xl w-full shadow-[30px_30px_0px_rgba(0,0,0,0.5)] text-center relative overflow-hidden">
-             <div className="absolute top-0 left-0 w-full h-2 bg-white/20 animate-[pulse-red_1s_infinite]"></div>
+        <div className="fixed inset-0 z-[1000] bg-black/40 backdrop-blur-sm flex items-center justify-center p-6">
+          <div className="bg-white border-8 border-black p-8 md:p-12 max-w-2xl w-full shadow-[20px_20px_0px_#ff5e00] text-center relative">
              <AlertTriangle className="w-20 h-20 text-red-500 mx-auto mb-6 animate-bounce" />
              <h2 className="text-4xl md:text-6xl font-black uppercase mb-4 tracking-tighter">
-                {t("DANGER!", "خطر!")}
+                {t("STAY WITH US!", "ابقَ معنا!")}
              </h2>
-             <p className="text-xl md:text-2xl font-bold mb-8 text-white/80">
-                {t("IF YOU LEAVE NOW, YOU WILL LOSE YOUR CHANCE FOR THE MONTH!", "لو خرجت الآن، ستخسر فرصتك لهذا الشهر بالكامل!")}
+             <p className="text-xl md:text-2xl font-bold mb-8 opacity-70">
+                {t("If you leave now without picking a game, you'll miss this month's special luck!", "لو غادرت الآن دون اختيار اللعبة، ستفقد حظك المميز لهذا الشهر!")}
              </p>
              
-             <div className="text-6xl font-black mb-12 text-red-500 font-mono">
+             <div className="text-6xl font-black mb-12 text-[#ff5e00] font-mono">
                 00:{exitCountdown < 10 ? `0${exitCountdown}` : exitCountdown}
              </div>
 
              <div className="flex flex-col md:flex-row gap-4">
                 <button 
                   onClick={cancelExit}
-                  className="flex-1 bg-[var(--c-lime)] text-black font-black uppercase py-4 text-xl border-4 border-black shadow-[8px_8px_0px_#fff]"
+                  className="flex-1 bg-black text-white font-black uppercase py-4 text-xl border-4 border-black shadow-[6px_6px_0px_#b084ff] hover:-translate-y-1 transition-transform"
                 >
-                  {t("STAY & GET DISCOUNT", "ابقَ واستلم الخصم")}
-                </button>
-                <button 
-                  onClick={() => { burnChance(); navigate("/"); }}
-                  className="flex-1 bg-transparent text-white font-black uppercase py-4 text-xl border-4 border-white opacity-40 hover:opacity-100 transition-opacity"
-                >
-                  {t("EXIT & FORFEIT", "خروج نهائي")}
+                  {t("I'M STAYING!", "سأبقى!")}
                 </button>
              </div>
           </div>
@@ -124,173 +157,175 @@ export default function MonthlyStorePage() {
       )}
 
       {/* Header HUD */}
-      <div className="sticky top-0 z-[100] bg-black/80 backdrop-blur-md border-b-4 border-white/10 px-6 py-4 flex justify-between items-center">
+      <div className="sticky top-0 z-[100] bg-white/80 backdrop-blur-md border-b-4 border-black px-6 py-4 flex justify-between items-center">
          <div className="flex items-center gap-4">
-            <button onClick={handleExitAttempt} className="p-2 border-2 border-white hover:bg-white hover:text-black transition-all">
+            <button onClick={handleExitAttempt} className="p-2 border-4 border-black hover:bg-black hover:text-white transition-all shadow-[4px_4px_0px_#000] active:translate-y-1 active:shadow-none">
                <ArrowLeft className={`w-6 h-6 ${isRtl ? 'rotate-180' : ''}`} />
             </button>
+            <NavDropdown />
             <div className="hidden md:block">
-               <h1 className="text-xl font-black uppercase tracking-widest">{t("MONTHLY EXCLUSIVE", "المتجر الشهري الحصري")}</h1>
-               <div className="flex items-center gap-2 text-[10px] text-[var(--c-lime)] font-bold">
+               <h1 className="text-xl font-black uppercase tracking-tight">{t("LUCKY REWARDS", "مكافآت الحظ")}</h1>
+               <div className="flex items-center gap-2 text-[10px] text-purple-600 font-bold">
                   <Timer className="w-3 h-3" />
-                  <span>{formatTime(timeLeft)} REMAINING</span>
+                  <span>{formatTime(timeLeft)} {t("LEFT", "متبقي")}</span>
                </div>
             </div>
          </div>
 
          <div className="flex items-center gap-3 md:gap-6">
-            {status === 'confirmed' && (
-              <div className="bg-[var(--c-lime)] text-black px-4 py-1.5 font-black text-xs border-2 border-black animate-pulse">
-                {discount}% DISCOUNT APPLIED
+            {(status === 'confirmed' || selectedGameId) && (
+              <div className="bg-purple-600 text-white px-4 py-1.5 font-black text-xs border-2 border-black shadow-[4px_4px_0px_#000]">
+                {discount}% {t("DISCOUNT ACTIVE", "خصم مفعل")}
               </div>
             )}
-            <div className="flex items-center gap-2 bg-white/5 border-2 border-white/20 px-4 py-1.5">
-               <Trophy className="w-4 h-4 text-yellow-500" />
-               <span className="text-xs font-black uppercase tracking-tighter">AL LORD STATUS: ELITE</span>
+            <div className="flex items-center gap-2 bg-black text-white px-4 py-1.5 border-2 border-black shadow-[4px_4px_0px_#ccff00]">
+               <Trophy className="w-4 h-4 text-[#ccff00]" />
+               <span className="text-xs font-black uppercase tracking-widest">LEGENDARY</span>
             </div>
          </div>
       </div>
 
-      <div className="relative pt-12 pb-32 px-6 bg-grid">
+      <div className="relative pt-12 pb-32 px-6 bg-grid-light">
          {/* Hero Section */}
-         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+         {/* Main Content Area */}
+         <div className="max-w-7xl mx-auto flex justify-center min-h-[60vh] items-center">
             
-            {/* Left: Spinner Logic */}
-            <div className="lg:col-span-5 flex flex-col items-center">
-               <div className="relative w-80 h-80 md:w-[450px] md:h-[450px]">
-                  {/* Decorative Rings */}
-                  <div className="absolute inset-0 border-[16px] border-white/5 rounded-full animate-spin-slow"></div>
-                  <div className="absolute inset-4 border-[4px] border-dashed border-[var(--c-lime)]/20 rounded-full animate-[spin_10s_linear_infinite_reverse]"></div>
-                  
-                  {/* The Spinner Body */}
-                  <div 
-                    ref={spinnerRef}
-                    className="absolute inset-8 bg-black border-[12px] border-white rounded-full shadow-[0_0_50px_rgba(204,255,0,0.2)] flex items-center justify-center overflow-hidden"
-                  >
-                     {status === 'idle' ? (
-                        <div className="text-center p-8">
-                           <Flame className="w-16 h-16 text-[var(--c-lime)] mx-auto mb-4 animate-pulse" />
-                           <p className="text-sm font-black uppercase tracking-[0.2em] opacity-40 mb-2">READY_TO_SPIN</p>
-                           <h3 className="text-2xl font-black uppercase">{t("UNLEASH YOUR LUCK", "أطلق العنان لحظك")}</h3>
-                        </div>
-                     ) : (
-                        <div className="text-center">
-                           <div className="text-7xl md:text-9xl font-black text-[var(--c-lime)] tracking-tighter">
-                              {discount || '??'}%
-                           </div>
-                           <p className="text-xs font-black uppercase tracking-[0.5em] opacity-40 mt-2">SYSTEM_CALCULATING</p>
-                        </div>
-                     )}
-                     
-                     {/* Spinner Center Pin */}
-                     <div className="absolute inset-0 pointer-events-none">
-                        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-4 h-12 bg-white border-x-2 border-black z-20"></div>
-                     </div>
-                  </div>
-               </div>
-
-               <div className="mt-12 w-full max-w-sm">
-                  {status === 'idle' && (
-                    <button 
-                      onClick={spin}
-                      className="w-full bg-[var(--c-lime)] text-black font-black uppercase py-6 text-3xl border-4 border-black shadow-[10px_10px_0px_#fff] hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all group"
+            {/* Phase 1: Spinner */}
+            {(status === 'idle' || status === 'spinning') && (
+              <div className="w-full max-w-2xl flex flex-col items-center animate-in fade-in zoom-in duration-500">
+                 <div className="relative w-80 h-80 md:w-[450px] md:h-[450px] flex items-center justify-center">
+                    {/* Digital Counter Box */}
+                    <div 
+                      ref={spinnerRef}
+                      className="relative z-10 w-full aspect-square bg-white border-[10px] border-black shadow-[20px_20px_0px_#b084ff] flex flex-col items-center justify-center overflow-hidden"
                     >
-                      <span className="flex items-center justify-center gap-4">
-                        {t("SPIN NOW", "ابدأ اللف")}
-                        <RotateCcw className="w-8 h-8 group-hover:rotate-180 transition-transform duration-700" />
-                      </span>
-                    </button>
-                  )}
-
-                  {status === 'spinning' && (
-                    <div className="w-full bg-white text-black font-black uppercase py-6 text-3xl border-4 border-black text-center animate-pulse">
-                      {t("SPINNING...", "جاري اللف...")}
-                    </div>
-                  )}
-
-                  {status === 'confirmed' && (
-                    <div className="w-full bg-black border-4 border-[var(--c-lime)] text-[var(--c-lime)] font-black uppercase py-6 text-2xl text-center shadow-[0_0_20px_var(--c-lime)]">
-                      <CheckCircle className="w-6 h-6 inline mr-2" />
-                      {t("DISCOUNT SECURED", "تم تثبيت الخصم")}
-                    </div>
-                  )}
-               </div>
-               
-               {/* Chance Warning */}
-               {status === 'idle' && (
-                 <p className="mt-6 text-[10px] font-black uppercase text-white/30 tracking-[0.3em] animate-pulse">
-                   {t("WARNING: YOU ONLY GET ONE CHANCE PER MONTH", "تنبيه: لديك فرصة واحدة فقط كل شهر")}
-                 </p>
-               )}
-            </div>
-
-            {/* Right: Games Selection */}
-            <div className="lg:col-span-7">
-               <div className="mb-10 flex items-end justify-between border-b-4 border-white/10 pb-6">
-                  <div>
-                    <span className="text-[10px] font-black text-[var(--c-lime)] uppercase tracking-[0.5em]">{t("PERSONALIZED DEALS", "عروض مخصصة لك")}</span>
-                    <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter mt-2">{t("THE ELITE BUNDLES", "حزم النخبة")}</h2>
-                  </div>
-                  {status === 'spinning' && discount && (
-                    <button 
-                      onClick={confirmDiscount}
-                      className="bg-white text-black px-8 py-4 font-black uppercase text-xl border-4 border-black shadow-[6px_6px_0px_var(--c-lime)] hover:bg-[var(--c-lime)] transition-colors"
-                    >
-                      {t("CONFIRM DISCOUNT", "تأكيد الخصم")}
-                    </button>
-                  )}
-               </div>
-
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {selectedGamesData.map((game) => (
-                    <div key={game.id} className="group relative bg-white text-black border-4 border-black p-6 shadow-[12px_12px_0px_rgba(255,255,255,0.1)] overflow-hidden transition-all hover:shadow-[12px_12px_0px_var(--c-lime)]">
-                       {/* Animated Frame */}
-                       <div className="absolute inset-0 border-2 border-[var(--c-lime)] opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
-                       <div className="absolute top-0 right-0 w-24 h-24 bg-[var(--c-lime)] rotate-45 translate-x-12 -translate-y-12"></div>
-                       
-                       <div className="relative z-10">
-                          <div className="flex justify-between items-start mb-6">
-                             <div className="w-16 h-16 bg-black border-4 border-white overflow-hidden shadow-[4px_4px_0px_#000]">
-                                <img src={game.image} className="w-full h-full object-cover" alt={game.name} />
-                             </div>
-                             {status === 'confirmed' && (
-                                <div className="bg-black text-[var(--c-lime)] px-3 py-1 font-black text-[10px] uppercase">
-                                   -{discount}% OFF
-                                </div>
-                             )}
+                       <div className="absolute top-4 left-4 right-4 flex justify-between">
+                          <div className="w-3 h-3 bg-[#ff5e00] border-2 border-black"></div>
+                          <div className="flex gap-1">
+                             <div className="w-4 h-1 bg-black"></div>
+                             <div className="w-4 h-1 bg-black/20"></div>
                           </div>
-
-                          <h3 className="text-2xl font-black uppercase leading-none mb-2">{lang === 'ar' ? game.nameAr : game.name}</h3>
-                          <p className="text-xs font-bold opacity-60 mb-6 line-clamp-2">{lang === 'ar' ? game.descAr : game.desc}</p>
-
-                          <Link 
-                            to={`/game/${game.id}`}
-                            className="inline-flex items-center gap-2 bg-black text-white px-6 py-3 font-black uppercase text-xs hover:bg-[var(--c-lime)] hover:text-black transition-colors"
-                          >
-                             <ShoppingBag className="w-4 h-4" />
-                             {t("CLAIM DEAL", "احصل على العرض")}
-                          </Link>
                        </div>
 
-                       {/* Interactive Hover Icons */}
-                       <Sparkles className="absolute bottom-4 right-4 w-6 h-6 text-black/5 group-hover:text-[var(--c-lime)] transition-colors" />
+                       <div className="text-center">
+                          {status === 'idle' ? (
+                             <div className="space-y-4 px-10">
+                                <Sparkles className="w-16 h-16 text-[#ff5e00] mx-auto animate-pulse" />
+                                <h3 className="text-4xl font-black uppercase leading-none">{t("TEST YOUR LUCK", "اختبر حظك")}</h3>
+                                <p className="text-[10px] font-bold uppercase opacity-50">{t("Spin to unlock your exclusive monthly reward", "أدر العداد لفتح مكافأتك الشهرية الحصرية")}</p>
+                             </div>
+                          ) : (
+                             <div className="relative">
+                                <div className="text-[130px] md:text-[200px] font-black text-black leading-none tracking-tighter tabular-nums">
+                                   <span className="discount-value">{discount || '00'}</span><span className="text-4xl md:text-6xl text-purple-600">%</span>
+                                </div>
+                                <div className="mt-4 flex items-center justify-center gap-2">
+                                   <div className="h-1 bg-black w-8"></div>
+                                   <span className="text-[10px] font-black uppercase tracking-widest">{t("LUCKY RATIO", "نسبة الحظ")}</span>
+                                   <div className="h-1 bg-black w-8"></div>
+                                </div>
+                             </div>
+                          )}
+                       </div>
                     </div>
-                  ))}
-               </div>
+                 </div>
 
-               {/* Social Proof Footer */}
-               <div className="mt-12 p-6 border-4 border-white/10 bg-white/5 backdrop-blur-sm">
-                  <div className="flex items-center gap-4 overflow-hidden whitespace-nowrap">
-                     <GemIcon size={24} className="animate-bounce" />
-                     <div className="animate-marquee flex gap-12 text-[10px] font-black uppercase opacity-60">
-                        <span>USER_771 JUST UNLOCKED 85% OFF!</span>
-                        <span>MOHAMED_K RECEIVED 1,500 BONUS GEMS!</span>
-                        <span>SARA_99 SECURED THE LUCKY DEAL BADGE!</span>
-                        <span>DARK_KNIGHT GOT 75% DISCOUNT ON PUBG!</span>
-                     </div>
-                  </div>
-               </div>
-            </div>
+                 <div className="mt-12 w-full max-w-sm space-y-6">
+                    {status === 'idle' && (
+                      <button 
+                        onClick={spin}
+                        className="w-full bg-black text-white font-black uppercase py-6 text-3xl border-4 border-black shadow-[8px_8px_0px_#ccff00] hover:-translate-y-1 hover:shadow-[12px_12px_0px_#ccff00] transition-all flex items-center justify-center gap-4"
+                      >
+                        {t("SPIN NOW", "أدر الآن")}
+                        <RotateCcw className="w-8 h-8 animate-spin-slow" />
+                      </button>
+                    )}
+
+                    {status === 'spinning' && !discount && (
+                      <div className="w-full bg-[#ccff00] text-black font-black uppercase py-6 text-3xl border-4 border-black text-center shadow-[8px_8px_0px_black] animate-pulse">
+                        {t("ROLLING...", "جاري السحب...")}
+                      </div>
+                    )}
+                    
+                    {status === 'spinning' && discount && (
+                      <button 
+                        onClick={confirmDiscount}
+                        className="w-full bg-[#ff5e00] text-white px-10 py-6 font-black uppercase text-2xl border-4 border-black shadow-[8px_8px_0px_black] hover:-translate-y-1 transition-all animate-in fade-in slide-in-from-bottom-4"
+                      >
+                        {t("ACCEPT THIS LUCK!", "اقبل هذا الحظ!")}
+                      </button>
+                    )}
+                 </div>
+              </div>
+            )}
+
+            {/* Phase 2: Games Selection */}
+            {status === 'confirmed' && (
+              <div className="w-full animate-in fade-in slide-in-from-bottom-8 duration-500">
+                 <div className="mb-10 border-b-4 border-black pb-6 text-center md:text-left flex flex-col md:flex-row md:justify-between md:items-end">
+                    <div>
+                      <div className="flex items-center justify-center md:justify-start gap-3 mb-2">
+                         <ShoppingBag className="w-6 h-6 text-purple-600" />
+                         <span className="text-sm font-black uppercase tracking-widest text-purple-600">{t("LUCKY PICKS", "اختيارات الحظ")}</span>
+                      </div>
+                      <h2 className="text-5xl md:text-7xl font-black uppercase tracking-tight">{t("STORE OFFERS", "عروض المتجر")}</h2>
+                    </div>
+                    
+                    {!selectedGameId && (
+                      <div className="mt-4 md:mt-0 bg-[#ccff00] text-black px-6 py-3 font-black text-xl border-4 border-black shadow-[4px_4px_0px_black] inline-block -rotate-2">
+                        {t("PICK A GAME TO APPLY", "اختر لعبة لتطبيق الخصم")} -{discount}%
+                      </div>
+                    )}
+                 </div>
+
+                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                    {selectedGamesData.map((game) => {
+                      const isSelected = selectedGameId === game.id;
+                      const canSelect = !selectedGameId;
+                      
+                      return (
+                        <div key={game.id} className={`celebratory-card p-6 relative group overflow-hidden ${isSelected ? 'ring-8 ring-purple-600' : ''}`}>
+                           <div className="flex justify-between items-start mb-6">
+                              <div className="w-20 h-20 bg-gray-100 border-4 border-black shadow-[4px_4px_0px_black] overflow-hidden">
+                                 <img src={game.image} className="w-full h-full object-cover grayscale-0 group-hover:scale-110 transition-transform" alt={game.name} />
+                              </div>
+                              {(isSelected || canSelect) && (
+                                 <div className="bg-[#ccff00] text-black px-4 py-2 font-black text-sm border-2 border-black rotate-3">
+                                    -{discount}% OFF
+                                 </div>
+                              )}
+                           </div>
+
+                           <h3 className="text-2xl font-black uppercase leading-tight mb-2">{lang === 'ar' ? game.nameAr : game.name}</h3>
+                           <p className="text-xs font-bold opacity-60 mb-6 line-clamp-2">{lang === 'ar' ? game.descAr : game.desc}</p>
+
+                           {isSelected ? (
+                              <Link 
+                                to={`/game/${game.id}`}
+                                className="w-full bg-purple-600 text-white px-6 py-4 font-black uppercase text-sm hover:bg-black transition-colors flex items-center justify-center gap-2"
+                              >
+                                 {t("BUY NOW", "اشتري الآن")}
+                                 <Gem className="w-4 h-4 text-[#ccff00]" />
+                              </Link>
+                           ) : canSelect ? (
+                              <button 
+                                onClick={() => selectGame(game.id)}
+                                className="w-full bg-black text-white px-6 py-4 font-black uppercase text-sm hover:bg-[#ff5e00] transition-colors flex items-center justify-center gap-2"
+                              >
+                                 {t("APPLY TO THIS GAME", "تطبيق على هذه اللعبة")}
+                                 <CheckCircle className="w-4 h-4" />
+                              </button>
+                           ) : (
+                              <div className="w-full bg-gray-100 text-black/20 px-6 py-4 font-black uppercase text-sm border-2 border-dashed border-black/10 flex items-center justify-center gap-2">
+                                 {t("NOT SELECTED", "غير مختارة")}
+                              </div>
+                           )}
+                        </div>
+                      );
+                    })}
+                 </div>
+              </div>
+            )}
          </div>
       </div>
     </div>

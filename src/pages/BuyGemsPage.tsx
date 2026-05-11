@@ -50,7 +50,7 @@ export default function BuyGemsPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [success, setSuccess] = useState(false);
   const [searchParams] = useSearchParams();
-  const [customAmount, setCustomAmount] = useState<string>(searchParams.get("amount") || "25");
+  const [customAmount, setCustomAmount] = useState<string>(searchParams.get("amount") || (settings.customGemsMin || 25).toString());
 
   // Real checkout states
   const [paymentMethod, setPaymentMethod] = useState("");
@@ -120,7 +120,8 @@ export default function BuyGemsPage() {
       },
       paymentMethod: paymentMethod === "other" ? `${otherMethod} (${otherCountry})` : (settings.paymentAccounts.find(a => a.id === paymentMethod)?.name || paymentMethod),
       senderInfo: senderValue,
-      screenshot: transferProof
+      screenshot: transferProof,
+      type: 'standard'
     });
 
     // Fake processing delay
@@ -224,18 +225,18 @@ export default function BuyGemsPage() {
               <div className="flex flex-col md:flex-row items-center gap-6 relative z-10">
                 <div className="flex-1 w-full">
                   <h3 className="font-black text-2xl md:text-4xl uppercase mb-2 text-[#ccff00]">{t("Custom Amount", "كمية مخصصة")}</h3>
-                  <p className="font-bold text-sm opacity-80 uppercase mb-4">{t("Enter an amount between 25 and 1000 gems", "أدخل كمية بين 25 و 1000 جوهرة")}</p>
+                  <p className="font-bold text-sm opacity-80 uppercase mb-4">{t(`Enter an amount between ${settings.customGemsMin || 25} and ${settings.customGemsMax || 1000} gems`, `أدخل كمية بين ${settings.customGemsMin || 25} و ${settings.customGemsMax || 1000} جوهرة`)}</p>
                   
                   <div className="flex items-center bg-white border-4 border-black p-2 max-w-sm">
                     <GemIcon size={32} className="mx-2 text-black" />
                     <input 
                       type="number" 
-                      min="25" 
-                      max="1000"
+                      min={settings.customGemsMin || 25} 
+                      max={settings.customGemsMax || 1000}
                       value={customAmount}
                       onChange={(e) => {
                         const val = parseInt(e.target.value);
-                        if (val > 1000) setCustomAmount("1000");
+                        if (val > (settings.customGemsMax || 1000)) setCustomAmount((settings.customGemsMax || 1000).toString());
                         else setCustomAmount(e.target.value);
                       }}
                       className="w-full text-3xl font-black text-black outline-none bg-transparent"
@@ -245,12 +246,12 @@ export default function BuyGemsPage() {
                 
                 <div className="flex flex-col items-center md:items-end w-full md:w-auto">
                   <div className="text-4xl font-black mb-4">
-                    {formatPrice(0, parseInt(customAmount) || 25)}
+                    {formatPrice(0, parseInt(customAmount) || (settings.customGemsMin || 25))}
                   </div>
                   <button 
                     onClick={() => {
-                      const gems = parseInt(customAmount) || 25;
-                      if (gems < 25) return;
+                      const gems = parseInt(customAmount) || (settings.customGemsMin || 25);
+                      if (gems < (settings.customGemsMin || 25)) return;
                       if (isLoggedIn) {
                         setSelectedPack({
                           id: "custom",
@@ -265,7 +266,7 @@ export default function BuyGemsPage() {
                         openLogin();
                       }
                     }}
-                    disabled={(parseInt(customAmount) || 0) < 25}
+                    disabled={(parseInt(customAmount) || 0) < (settings.customGemsMin || 25)}
                     className="w-full md:w-auto bg-[#ff5e00] text-black font-black uppercase px-8 py-4 border-4 border-black hover:bg-white hover:text-black transition-all shadow-[4px_4px_0px_#000] active:translate-y-1 active:shadow-none text-xl disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {t("Buy Custom Amount", "شراء هذه الكمية")}

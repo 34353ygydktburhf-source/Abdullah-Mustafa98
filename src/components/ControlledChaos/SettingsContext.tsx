@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 
+export interface BannerImage {
+  url: string;
+  position: string; // e.g. 'center', 'top', 'bottom', 'left', 'right', '50% 20%'
+}
+
 export interface SiteSettings {
   whatsappNumber: string;
   facebookLink: string;
@@ -11,11 +16,14 @@ export interface SiteSettings {
   currencySuffix: boolean;
   paymentAccounts: { id: string; name: string; value: string; countryCode?: string }[];
   notificationsEnabled: boolean;
-  bannerImages: string[];
+  bannerImages: BannerImage[];
   maintenanceMode: boolean;
   announcementBanner: string;
   siteName: string;
   gemPrice: number;
+  customGemsMin: number;
+  customGemsMax: number;
+  communityEnabled: boolean;
 }
 
 const DEFAULT_SETTINGS: SiteSettings = {
@@ -35,14 +43,19 @@ const DEFAULT_SETTINGS: SiteSettings = {
   ],
   notificationsEnabled: true,
   bannerImages: [
-    "https://i.pinimg.com/1200x/2c/68/d9/2c68d9f10928a6f3a388147d337d4062.jpg",
-    "https://i.pinimg.com/1200x/41/6e/f4/416ef493cba6e992c2e32e0468d9d033.jpg",
-    "https://i.pinimg.com/1200x/61/ea/f4/61eaf493cba6e992c2e32e0468d9d033.jpg"
+    { url: "https://i.pinimg.com/1200x/14/04/48/14044850b81510fb4a6ed18e86864295.jpg", position: "center" },
+
+
+    { url: "https://i.pinimg.com/1200x/9a/93/b4/9a93b44bc02e55147604456799c4a684.jpg", position: "center" }
+    
   ],
   maintenanceMode: false,
-  announcementBanner: "خصم 50% على جميع شحنات ببجي موبايل اليوم!",
+  announcementBanner: " خصم 50% على جميع شحنات ببجي موبايل اليوم! ",
   siteName: "AL LORD STORE",
-  gemPrice: 0.9
+  gemPrice: 0.9,
+  customGemsMin: 25,
+  customGemsMax: 1000,
+  communityEnabled: false
 };
 
 interface SettingsContextType {

@@ -120,7 +120,7 @@ export function Hero() {
         </div>
 
         <div className="mt-12 flex items-center justify-center gap-6 flex-wrap">
-          <a href="#games"><BrutalButton>{t("View Games", "تصفح الألعاب")}</BrutalButton></a>
+          <Link to="/games"><BrutalButton>{t("View Games", "تصفح الألعاب")}</BrutalButton></Link>
           <a href={`https://wa.me/${settings.whatsappNumber}`} target="_blank" rel="noopener noreferrer" className="group flex items-center gap-2 text-lg font-bold uppercase underline underline-offset-4 decoration-[var(--c-orange)] decoration-2">
             {t("Order Now", "اطلب الآن")} <ArrowUpRight className="w-5 h-5 transition-transform group-hover:-translate-y-1 group-hover:translate-x-1" />
           </a>

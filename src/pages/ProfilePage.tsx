@@ -1,4 +1,4 @@
-import { User, ShieldCheck, Trophy, History, Star, CreditCard, LogIn, LogOut, CheckCircle, Info, X, Plus, ChevronDown, ChevronUp, ReceiptText, Copy, Check, BellRing, AlertTriangle, ChevronRight, Code, Video, Gift, Link as LinkIcon, RefreshCw, Terminal } from "lucide-react";
+import { User, ShieldCheck, Trophy, History, Star, CreditCard, LogIn, LogOut, CheckCircle, Info, X, Plus, ChevronDown, ChevronUp, ReceiptText, Copy, Check, BellRing, AlertTriangle, ChevronRight, Code, Video, Gift, Link as LinkIcon, RefreshCw, Terminal, Image, Maximize2 } from "lucide-react";
 import { useLogin } from "@/components/ControlledChaos/LoginContext";
 import { useWallet } from "@/components/ControlledChaos/WalletContext";
 import { GemIcon } from "@/components/ControlledChaos/GemIcon";
@@ -15,6 +15,9 @@ import { useAdminStatus } from "@/components/ControlledChaos/AdminStatusContext"
 import { StatusRing } from "@/components/ControlledChaos/StatusRing";
 import { StoryViewer } from "@/components/ControlledChaos/StoryViewer";
 import { formatGems } from "@/lib/utils";
+import { useOrders } from "@/components/ControlledChaos/OrderContext";
+import { MessageSquare } from "lucide-react";
+import { UserOrderChatModal } from "@/components/ControlledChaos/UserOrderChatModal";
 
 const LEVEL_CONFIG = [
   { id: "low", name: "Novice", ar: "مبتديء", color: "#ccff00", xp: 0 },
@@ -40,6 +43,8 @@ export default function ProfilePage() {
   const [showComplaintModal, setShowComplaintModal] = useState(false);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const { orders } = useOrders();
+  const [chatOrderId, setChatOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     const isMobile = window.innerWidth < 768;
@@ -49,6 +54,15 @@ export default function ProfilePage() {
         t("Cinematic Journey (Tutorial) is optimized for high-performance desktop systems. Mobile stability is not guaranteed.", "الرحلة السينمائية (التعليمية) مصممة للعمل على أجهزة الكمبيوتر عالية الأداء. استقرار النظام على الجوال غير مضمون."),
         "warning"
       );
+    }
+
+    // Check for chat parameter in URL
+    const params = new URLSearchParams(window.location.search);
+    const chatParam = params.get('chat');
+    if (chatParam) {
+      setChatOrderId(chatParam);
+      // Clean up URL without reload
+      window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);
 
@@ -65,13 +79,7 @@ export default function ProfilePage() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const [orders] = useState([
-    { id: "ORD-9921", game: "PUBG Mobile", amount: "60 UC", date: "2024-03-25", status: "Completed", statusAr: "مكتمل", targetId: "5129938812", payMethod: "Vodafone Cash" },
-    { id: "ORD-8812", game: "Free Fire", amount: "100 Diamonds", date: "2024-03-22", status: "Completed", statusAr: "مكتمل", targetId: "12849921", payMethod: "InstaPay" },
-    { id: "ORD-7711", game: "Call of Duty", amount: "Battle Pass", date: "2024-03-15", status: "Completed", statusAr: "مكتمل", targetId: "COD-UsernameX", payMethod: "Credit Card" },
-    { id: "ORD-6622", game: "Roblox", amount: "400 Robux", date: "2024-03-10", status: "Completed", statusAr: "مكتمل", targetId: "RobloxSlayer99", payMethod: "Vodafone Cash" },
-    { id: "ORD-5531", game: "eFootball", amount: "250 Coins", date: "2024-03-05", status: "Completed", statusAr: "مكتمل", targetId: "293001882", payMethod: "Stripe" },
-  ]);
+  const userOrders = orders.filter(o => o.userId === (userData?.id || userData?.name));
 
   const getLevelInfo = (lvl: number) => {
     if (lvl > 10) return LEVEL_CONFIG[2];
@@ -277,7 +285,17 @@ export default function ProfilePage() {
                 {isLoggedIn && (
                   <div className="mt-6">
                     {/* Unified Actions Button */}
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-col md:flex-row flex-wrap gap-2">
+                      <Link 
+                        to="/monthly-store"
+                        className="md:hidden w-full flex items-center justify-between gap-4 bg-[#ccff00] text-black px-6 py-3 font-black uppercase text-sm border-4 border-black shadow-[4px_4px_0px_#000] hover:shadow-[6px_6px_0px_#ff5e00] hover:-translate-y-0.5 transition-all active:translate-y-0.5 active:shadow-none mb-2"
+                      >
+                        <span className="flex items-center gap-3">
+                          <Gift className="w-5 h-5 text-black" />
+                          {t("Monthly Store", "المتجر الشهري")}
+                        </span>
+                        <ChevronRight className={`w-5 h-5 ${lang === 'ar' ? 'rotate-180' : ''}`} />
+                      </Link>
                       <button 
                         onClick={() => setIsActionsModalOpen(true)}
                         className="w-full md:w-auto flex items-center justify-between md:justify-start gap-4 bg-[#101010] text-[#ccff00] px-6 py-3 font-black uppercase text-sm border-4 border-black shadow-[4px_4px_0px_#000] hover:shadow-[6px_6px_0px_#ccff00] hover:-translate-y-0.5 transition-all active:translate-y-0.5 active:shadow-none"
@@ -339,7 +357,7 @@ export default function ProfilePage() {
                     <CreditCard className="w-6 h-6 text-black" />
                     <span className="text-xs font-black uppercase opacity-80">{t("Total Recharges", "إجمالي الشحن")}</span>
                   </div>
-                  <div className="text-4xl md:text-6xl font-black">12 <span className="text-sm md:text-lg uppercase opacity-60 ml-2">{t("Requests", "طلبات")}</span></div>
+                  <div className="text-4xl md:text-6xl font-black">{userOrders.length} <span className="text-sm md:text-lg uppercase opacity-60 ml-2">{t("Requests", "طلبات")}</span></div>
                 </div>
                 <div className="border-4 border-[#fffbf0] p-6 bg-[#ff5e00] text-black shadow-[4px_4px_0px_#fffbf0] md:shadow-[8px_8px_0px_#ccff00] hover:-translate-y-1 transition-transform">
                   <div className="flex items-center gap-3 mb-3">
@@ -509,7 +527,7 @@ export default function ProfilePage() {
                   <h4 className="font-black uppercase text-3xl md:text-5xl tracking-tighter text-[#fffbf0]">{t("Transaction Log", "سجل العمليات")}</h4>
                 </div>
                 <div className="space-y-4">
-                  {orders.map((order, idx) => {
+                  {userOrders.map((order, idx) => {
                     const isExpanded = expandedOrderId === order.id;
                     
                     return (
@@ -520,15 +538,28 @@ export default function ProfilePage() {
                         className={`group flex flex-col md:flex-row md:items-center justify-between p-5 md:p-6 cursor-pointer hover:bg-black transition-colors ${lang === 'ar' ? 'md:flex-row-reverse' : ''}`}
                       >
                         <div className={`flex items-center gap-4 ${lang === 'ar' ? 'flex-row-reverse text-right' : ''}`}>
-                          <div className="bg-[#ccff00] text-black px-3 py-1.5 text-xs font-black border-2 border-black">{order.date}</div>
-                          <span className="font-black uppercase text-lg tracking-tight text-[#fffbf0]">{order.game}</span>
+                          <div className="bg-[#ccff00] text-black px-3 py-1.5 text-xs font-black border-2 border-black">{new Date(order.timestamp).toLocaleDateString()}</div>
+                          <span className="font-black uppercase text-lg tracking-tight text-[#fffbf0]">{order.gameName}</span>
                         </div>
                         <div className={`flex flex-col md:flex-row md:items-center justify-between md:justify-end gap-3 md:gap-6 mt-4 md:mt-0 ${lang === 'ar' ? 'md:flex-row-reverse text-left md:text-right' : ''}`}>
-                          <span className="text-xl font-black text-[#b084ff]">{order.amount}</span>
+                          <span className="text-xl font-black text-[#b084ff]">{order.totalPrice} {order.paymentMethod === 'Gems Wallet' ? 'Gems' : 'EGP'}</span>
                           <div className="flex flex-row items-center justify-between gap-4 w-full md:w-auto">
                             <div className="flex items-center gap-2 text-xs font-black text-black bg-[#ccff00] px-4 py-2 border-2 border-black shadow-[2px_2px_0px_#ff5e00]">
-                              <CheckCircle className="w-4 h-4" /> {lang === 'ar' ? order.statusAr : order.status}
+                              <CheckCircle className="w-4 h-4" /> {order.status === 'done' ? (lang === 'ar' ? 'مكتمل' : 'Completed') : (lang === 'ar' ? 'قيد المراجعة' : 'In Review')}
                             </div>
+                            
+                            {order.type === 'service' && (
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); setChatOrderId(order.id); }}
+                                className="relative bg-[var(--c-purple)] text-white px-4 py-2 text-xs font-black uppercase flex items-center gap-2 border-2 border-black shadow-[2px_2px_0px_#000] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition-all group"
+                              >
+                                <MessageSquare className="w-4 h-4 group-hover:rotate-12 transition-transform" />
+                                {t("Chat", "الدردشة")}
+                                {order.lastReadByUser < (order.messages?.[order.messages.length-1]?.timestamp || "") && (
+                                  <span className="absolute -top-2 -right-2 w-4 h-4 bg-red-600 rounded-full border-2 border-white animate-bounce" />
+                                )}
+                              </button>
+                            )}
                             
                             {/* Expand Button */}
                             <button className="bg-black text-white p-2 border-2 border-[#fffbf0] hover:bg-[#ff5e00] hover:text-black transition-colors rounded-sm shadow-[2px_2px_0px_#fffbf0]">
@@ -562,9 +593,9 @@ export default function ProfilePage() {
                             <div className="border-2 border-[#fffbf0]/20 p-4 bg-[#1a1a1a]">
                               <p className="text-[10px] uppercase font-bold text-[#fffbf0]/50 mb-1">{t("Target ID / Account", "معرف اللاعب / الحساب")}</p>
                               <div className="flex items-center justify-between gap-2">
-                                <p className="font-black uppercase text-[#fffbf0] tracking-wider truncate">{order.targetId}</p>
+                                <p className="font-black uppercase text-[#fffbf0] tracking-wider truncate">{order.fields && Object.values(order.fields)[0]}</p>
                                 <button 
-                                  onClick={(e) => { e.stopPropagation(); handleCopy(order.targetId, `${order.id}-target`); }}
+                                  onClick={(e) => { e.stopPropagation(); handleCopy(order.fields ? Object.values(order.fields)[0] : "", `${order.id}-target`); }}
                                   className={`w-7 h-7 shrink-0 border-2 flex items-center justify-center transition-all ${copiedField === `${order.id}-target` ? 'border-[#ccff00] bg-[#ccff00] text-black shadow-[2px_2px_0px_#ccff00]' : 'border-[#fffbf0]/20 bg-[#101010] text-[#fffbf0]/50 hover:bg-[#ccff00] hover:text-black hover:border-black shadow-[2px_2px_0px_rgba(255,251,240,0.2)] hover:shadow-[2px_2px_0px_transparent]'}`}
                                 >
                                   {copiedField === `${order.id}-target` ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
@@ -573,13 +604,28 @@ export default function ProfilePage() {
                             </div>
                             <div className="border-2 border-[#fffbf0]/20 p-4 bg-[#1a1a1a]">
                               <p className="text-[10px] uppercase font-bold text-[#fffbf0]/50 mb-1">{t("Payment Method", "طريقة الدفع")}</p>
-                              <p className="font-black uppercase text-[#fffbf0] tracking-wider">{order.payMethod}</p>
+                              <p className="font-black uppercase text-[#fffbf0] tracking-wider">{order.paymentMethod}</p>
                             </div>
                             <div className="border-2 border-[#fffbf0]/20 p-4 bg-[#1a1a1a]">
                               <p className="text-[10px] uppercase font-bold text-[#fffbf0]/50 mb-1">{t("Delivered Amount", "الكمية المسلمة")}</p>
-                              <p className="font-black uppercase text-[#b084ff] tracking-wider">{order.amount} {order.game}</p>
+                              <p className="font-black uppercase text-[#b084ff] tracking-wider">{order.packageName}</p>
                             </div>
                           </div>
+
+                          {order.proofScreenshot && (
+                            <div className="mt-4 border-4 border-[#ccff00] p-4 bg-black/50">
+                               <div className="flex items-center gap-2 mb-3 text-[#ccff00]">
+                                  <Image className="w-4 h-4" />
+                                  <span className="text-[10px] font-black uppercase tracking-widest">{t("Proof of Delivery", "إثبات الشحن / التسليم")}</span>
+                               </div>
+                               <div className="relative group aspect-video w-full border-2 border-[#ccff00] overflow-hidden bg-black cursor-pointer" onClick={() => window.open(order.proofScreenshot, '_blank')}>
+                                  <img src={order.proofScreenshot} className="w-full h-full object-contain" />
+                                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                     <Maximize2 className="w-6 h-6 text-white" />
+                                  </div>
+                               </div>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -644,6 +690,13 @@ export default function ProfilePage() {
         isOpen={showComplaintModal} 
         onClose={() => setShowComplaintModal(false)} 
       />
+
+      {chatOrderId && (
+        <UserOrderChatModal 
+          orderId={chatOrderId} 
+          onClose={() => setChatOrderId(null)} 
+        />
+      )}
 
       {/* Account Actions Drawer */}
       {isActionsModalOpen && (

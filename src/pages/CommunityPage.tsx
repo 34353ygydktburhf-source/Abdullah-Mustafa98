@@ -12,7 +12,7 @@ import { useAdminStatus } from "@/components/ControlledChaos/AdminStatusContext"
 import { StatusRing } from "@/components/ControlledChaos/StatusRing";
 import { StoryViewer } from "@/components/ControlledChaos/StoryViewer";
 import { CommunityAds } from "@/components/ControlledChaos/CommunityAds";
-import { Users, Code, PenTool, Flame, ArrowUpRight, X, ImagePlus, ArrowRight, MessageSquare, Bell, Clock, Facebook, ShieldCheck, LogOut, Globe2 } from "lucide-react";
+import { Users, Code, PenTool, Flame, ArrowUpRight, X, ImagePlus, ArrowRight, MessageSquare, Bell, Clock, Facebook, ShieldCheck, LogOut, Globe2, AlertTriangle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ArabGamingHub } from "@/components/ControlledChaos/ArabGamingHub";
 import { CommunityLeaderboard } from "@/components/ControlledChaos/CommunityLeaderboard";
@@ -142,7 +142,40 @@ export default function CommunityPage() {
       <div className="min-h-screen flex flex-col bg-[var(--c-bg)] text-[var(--c-ink)] overflow-hidden font-sans uppercase">
         <Navbar />
 
-        {/* Hero Section */}
+        {!settings.communityEnabled ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#fcfaf2] text-black relative border-x-8 border-black overflow-hidden">
+            <div className="absolute inset-0 opacity-[0.03] bg-[url('https://i.pinimg.com/736x/fa/79/0d/fa790deb7789e9bf7236d5777cc90618.jpg')] bg-cover bg-center grayscale mix-blend-multiply"></div>
+            <div className="absolute top-0 left-0 w-full h-full bg-[repeating-linear-gradient(45deg,transparent,transparent_10px,rgba(0,0,0,0.02)_10px,rgba(0,0,0,0.02)_20px)] pointer-events-none"></div>
+
+            <div className="relative z-10 space-y-8 max-w-2xl bg-white p-8 md:p-12 border-4 border-black shadow-[20px_20px_0px_#ccff00]">
+              <div className="w-24 h-24 bg-red-600 border-4 border-black flex items-center justify-center mx-auto shadow-[8px_8px_0px_#000] animate-bounce">
+                <AlertTriangle className="w-12 h-12 text-white" />
+              </div>
+              <h2 className="text-4xl md:text-6xl font-black italic tracking-tighter leading-none border-b-8 border-black pb-4 text-black">
+                {t("COMMUNITY UNDER MAINTENANCE", "المجتمع قيد التطوير")}
+              </h2>
+              <p className="text-sm md:text-lg font-bold opacity-80 uppercase tracking-widest leading-relaxed text-black">
+                {t("We are currently upgrading the community area to bring you better security and faster trading. Please check back later!", "نحن نقوم حالياً بترقية وتحديث منطقة المجتمع لتوفير أمان أفضل وتجربة تبادل أسرع بين اللاعبين. نعتذر عن الإزعاج، يرجى العودة لاحقاً!")}
+              </p>
+              <div className="pt-8">
+                <Link to="/" className="group inline-flex items-center gap-4 bg-black text-white px-10 py-5 font-black uppercase text-xl border-4 border-black shadow-[8px_8px_0px_#ff5e00] hover:bg-white hover:text-black hover:-translate-y-1 hover:shadow-[12px_12px_0px_#ccff00] transition-all">
+                  {t("BACK TO STORE", "العودة للمتجر الرئيسي")}
+                  <ArrowRight className={`w-6 h-6 transition-transform group-hover:translate-x-1 ${lang === 'ar' ? 'rotate-180 group-hover:-translate-x-1 group-hover:translate-x-0' : ''}`} />
+                </Link>
+              </div>
+            </div>
+            
+            {/* Caution tape decoration */}
+            <div className="absolute top-0 left-0 w-full h-4 bg-[repeating-linear-gradient(45deg,#ffcc00,#ffcc00_20px,#000_20px,#000_40px)] opacity-50 border-b-2 border-black"></div>
+            <div className="absolute bottom-0 left-0 w-full h-4 bg-[repeating-linear-gradient(45deg,#ffcc00,#ffcc00_20px,#000_20px,#000_40px)] opacity-50 border-t-2 border-black"></div>
+
+            <div className="absolute bottom-10 left-1/2 -translate-x-1/2 text-[10px] font-black opacity-30 tracking-[0.5em] text-black">
+              AL LORD SYSTEMS • 2026
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Hero Section */}
         <section className="pt-20 md:pt-24 pb-8 px-4 md:px-8 bg-black border-b-8 border-[var(--c-ink)] relative overflow-hidden">
           {/* Decorative Grid & Image */}
           <div className="absolute inset-0 opacity-20 bg-[url('https://i.pinimg.com/736x/fa/79/0d/fa790deb7789e9bf7236d5777cc90618.jpg')] bg-cover bg-center mix-blend-luminosity"></div>
@@ -546,6 +579,8 @@ export default function CommunityPage() {
             postId={activeChat.postId}
             onClose={() => setActiveChat(null)} 
           />
+        )}
+        </>
         )}
       </div>
     </>

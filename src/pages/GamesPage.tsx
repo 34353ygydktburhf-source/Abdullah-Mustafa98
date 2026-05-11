@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Heart, Search, Filter, X, ArrowUpRight, ArrowLeft, Gamepad2, Languages, Loader2, CheckCircle, Flame, Star, Trophy, Sparkles } from "lucide-react";
+import { Heart, Search, Filter, X, ArrowUpRight, ArrowLeft, Gamepad2, Languages, Loader2, CheckCircle, Flame, Star, Trophy, Sparkles, Package, MessageCircle, Plus } from "lucide-react";
 import { useGames } from "@/components/ControlledChaos/GamesContext";
 import { useSettings } from "@/components/ControlledChaos/SettingsContext";
 import { GlobalStyles } from "@/components/ControlledChaos/GlobalStyles";
@@ -10,7 +10,13 @@ import { useLang } from "@/components/ControlledChaos/LangContext";
 import { useWallet } from "@/components/ControlledChaos/WalletContext";
 import { GemIcon } from "@/components/ControlledChaos/GemIcon";
 import { useLogin } from "@/components/ControlledChaos/LoginContext";
+import { useMonthlyStore } from "@/components/ControlledChaos/MonthlyStoreContext";
+import { useOrders } from "@/components/ControlledChaos/OrderContext";
+import { UserOrderChatModal } from "@/components/ControlledChaos/UserOrderChatModal";
 import { formatGems } from "@/lib/utils";
+import { MessageSquare, Menu } from "lucide-react";
+import { BrutalEmoji } from "@/components/ControlledChaos/BrutalEmoji";
+import { NavDropdown } from "@/components/ControlledChaos/NavDropdown";
 import gsap from "gsap";
 
 type Category = "all" | "mobile" | "pc";
@@ -25,6 +31,11 @@ export default function GamesPage() {
   const { settings } = useSettings();
   const { balance } = useWallet();
   const { isLoggedIn } = useLogin();
+  const { status: monthlyStatus, discount: monthlyDiscount, selectedGameId: monthlySelectedGameId } = useMonthlyStore();
+  const isMonthlyConfirmed = monthlyStatus === 'confirmed';
+  const { addOrder, addChatMessage } = useOrders();
+  const { userData } = useLogin();
+  
   const [favorites, setFavorites] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem("al-lord-favorites") || "[]"); } catch { return []; }
   });
@@ -34,6 +45,20 @@ export default function GamesPage() {
     game: "",
     step: "checking"
   });
+
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      if (window.scrollY > window.innerHeight / 2) {
+        setShowScrollTop(true);
+      } else {
+        setShowScrollTop(false);
+      }
+    };
+    window.addEventListener("scroll", handleScroll);
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   const handleDirectOrder = (e: React.MouseEvent, gameName: string) => {
     e.preventDefault();
@@ -97,54 +122,59 @@ export default function GamesPage() {
     { label: "PC / Console", value: "pc" },
   ];
 
+  const [showServicesFolder, setShowServicesFolder] = useState(false);
+  const [activeService, setActiveService] = useState<any>(null);
+  const [activeChatOrderId, setActiveChatOrderId] = useState<string | null>(null);
+
+  const sectionsData = [
+    { id: "games", titleAr: "الألعاب", titleEn: "Games", data: filtered.filter(g => g.section === "games" || !g.section), icon: Gamepad2, color: "text-[var(--c-orange)]" },
+    { id: "social", titleAr: "السوشيال ميديا", titleEn: "Social Media", data: filtered.filter(g => g.section === "social"), icon: Sparkles, color: "text-[#b084ff]" },
+    { id: "subscriptions", titleAr: "الاشتراكات", titleEn: "Subscriptions", data: filtered.filter(g => g.section === "subscriptions"), icon: Trophy, color: "text-[var(--c-lime)]" },
+    { id: "special", titleAr: "خدمات مميزة", titleEn: "Special Services", data: filtered.filter(g => g.section === "special"), icon: Star, color: "text-red-500" }
+  ];
+
+  const gamesSection = sectionsData.find(s => s.id === "games")!;
+  const serviceSections = sectionsData.filter(s => s.id !== "games" && s.data.length > 0);
+  const allServices = serviceSections.flatMap(section => 
+    section.data.map(g => ({ ...g, sectionTitle: lang === 'ar' ? section.titleAr : section.titleEn }))
+  );
+
   return (
     <>
       <GlobalStyles />
       <div className="min-h-screen" style={{ backgroundColor: "var(--c-bg)", color: "var(--c-ink)" }}>
         {/* Header */}
-        <div className="border-b-4 border-[var(--c-ink)] px-6 py-6 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link to="/" className="flex items-center gap-2 text-sm font-bold uppercase hover:text-[var(--c-orange)] transition-colors">
-              <ArrowLeft className="w-5 h-5" /> {t("Back", "رجوع")}
+        <div className="border-b-4 border-[var(--c-ink)] px-4 py-3 md:px-8 md:py-5 flex items-center justify-between">
+          <div className="flex items-center gap-2 md:gap-4">
+            <NavDropdown />
+            <Link to="/" className="flex items-center gap-1.5 text-sm font-bold uppercase hover:text-[var(--c-orange)] transition-colors">
+              <ArrowLeft className="w-4 h-4" /> {t("Back", "رجوع")}
             </Link>
-            {/* Redundant mobile balance hidden per user request */}
-            {isLoggedIn && (
-              <Link 
-                to="/buy-gems" 
-                className="hidden flex-row items-center gap-1 border-2 px-1.5 py-1 transition-all text-xs font-black cursor-pointer bg-[#b084ff] text-black border-black shadow-[2px_2px_0px_#000]"
-              >
-                 <span>{formatGems(balance)}</span>
-                 <GemIcon size={14} />
-              </Link>
-            )}
-            <div className="hidden md:flex items-center gap-2" dir="ltr">
-              <Gamepad2 className="w-6 h-6 text-[var(--c-lime)]" />
-              <span className="text-2xl font-black uppercase">AL LORD STORE</span>
+            <div className="hidden md:flex items-center gap-2 ml-2" dir="ltr">
+              <Gamepad2 className="w-5 h-5 text-[var(--c-lime)]" />
+              <span className="text-lg font-black uppercase">AL LORD STORE</span>
             </div>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <button onClick={toggleLang} className="flex items-center gap-1 hover:text-[var(--c-lime)] transition-colors cursor-pointer text-sm font-bold uppercase">
               <Languages className="w-4 h-4" />
               {lang === "en" ? "عربي" : "EN"}
             </button>
             {isLoggedIn && (
-              <Link 
-                to="/buy-gems" 
-                className="hidden md:flex flex-row items-center gap-2 border-2 px-2.5 py-1 transition-all text-sm font-black hover:-translate-y-0.5 cursor-pointer bg-[#b084ff] text-black border-black shadow-[2px_2px_0px_#000] hover:shadow-[4px_4px_0px_#000]"
+              <Link
+                to="/buy-gems"
+                className="flex flex-row items-center gap-1.5 border-2 px-2 py-1 transition-all text-xs font-black hover:-translate-y-0.5 cursor-pointer bg-[#b084ff] text-black border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000]"
               >
-                 <span>{formatGems(balance)}</span>
-                 <GemIcon size={16} />
+                <span>{formatGems(balance)}</span>
+                <GemIcon size={13} />
               </Link>
             )}
-            <a href={`https://wa.me/${settings.whatsappNumber}`} target="_blank" rel="noopener noreferrer">
-              <BrutalButton>{t("Order Now", "اطلب الآن")}</BrutalButton>
-            </a>
           </div>
         </div>
 
         <div className="max-w-7xl mx-auto px-6 py-12">
           {/* Title */}
-          <h1 className="text-6xl md:text-8xl font-black uppercase mb-8">
+          <h1 className="text-4xl md:text-6xl font-black uppercase mb-8">
             <span className="font-marker text-[var(--c-orange)]">All</span> Games
           </h1>
 
@@ -174,42 +204,32 @@ export default function GamesPage() {
                   )}
                 </div>
               </div>
-
-              {/* Refined Category Filters */}
-              <div className="flex gap-2 h-[68px]">
-                {categories.map((c) => (
-                  <button
-                    key={c.value}
-                    onClick={() => setCategory(c.value)}
-                    className={`relative px-6 flex items-center gap-2 border-4 border-black text-sm md:text-base font-bold md:font-black uppercase transition-all overflow-hidden ${
-                      category === c.value
-                        ? "bg-[var(--c-lime)] translate-x-1 translate-y-1 shadow-none"
-                        : "bg-white hover:bg-gray-50 shadow-[4px_4px_0px_#000] hover:shadow-none hover:translate-x-1 hover:translate-y-1"
-                    }`}
-                  >
-                    <Filter className="w-4 h-4 opacity-50" />
-                    <span className="relative z-10">{t(c.label, c.label === "All Games" ? "الكل" : c.label === "Mobile" ? "جوال" : "كمبيوتر")}</span>
-                  </button>
-                ))}
-              </div>
             </div>
+
 
             {/* Advertisement Banner (Slideshow) */}
             {settings.bannerImages && settings.bannerImages.length > 0 && (
-              <div className="relative group overflow-hidden rounded-2xl md:rounded-3xl shadow-[8px_8px_0px_#000] h-[180px] sm:h-[250px] md:h-[400px] bg-black mb-1 md:mb-6">
-                {settings.bannerImages.map((img, idx) => (
-                  <div 
-                    key={idx} 
-                    className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-                      idx === currentBanner 
-                        ? "opacity-100 z-10 scale-100" 
-                        : "opacity-0 z-0 scale-110"
-                    }`}
-                  >
-                    <img src={img} className="w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                  </div>
-                ))}
+              <div className="relative group overflow-hidden rounded-2xl md:rounded-3xl border-4 border-black h-[180px] sm:h-[250px] md:h-[400px] bg-black mb-1 md:mb-6">
+                {settings.bannerImages.map((banner, idx) => {
+                  const b = typeof banner === 'string' ? { url: banner, position: 'center' } : banner;
+                  return (
+                    <div 
+                      key={idx} 
+                      className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
+                        idx === currentBanner 
+                          ? "opacity-100 z-10 scale-100" 
+                          : "opacity-0 z-0 scale-110"
+                      }`}
+                    >
+                      <img 
+                        src={b.url} 
+                        className="w-full h-full object-cover transition-all duration-300" 
+                        style={{ objectPosition: b.position }}
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                    </div>
+                  );
+                })}
 
                 {/* Banner Controls */}
                 <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex gap-3">
@@ -224,7 +244,7 @@ export default function GamesPage() {
                 
                 {/* Visual Flair */}
                 <div className="absolute top-4 left-4 z-20 bg-black text-[var(--c-lime)] px-4 py-1 border-2 border-[var(--c-lime)] font-black uppercase text-[10px] tracking-[0.2em] shadow-[4px_4px_0px_#000]">
-                   Trending Now
+                   Now
                 </div>
               </div>
             )}
@@ -258,63 +278,278 @@ export default function GamesPage() {
                   {showFavoritesOnly ? t("All", "الكل") : `${t("Favorites", "المفضلة")} (${favorites.length})`}
                 </button>
               )}
+              {/* ── Sell Account Button ── */}
               <Link
                 to="/community"
-                className="group flex-1 lg:flex-none flex justify-center items-center gap-1 text-[10px] md:text-xs font-bold uppercase bg-black text-[var(--c-lime)] px-2 py-1.5 md:px-4 md:py-2 border-2 md:border-4 border-black shadow-[2px_2px_0px_#000] md:shadow-[4px_4px_0px_#000] hover:translate-y-[-2px] hover:shadow-[0px_8px_20px_rgba(204,255,0,0.3)] active:translate-y-0 transition-all"
+                className="group relative flex-1 lg:flex-none overflow-hidden"
               >
-                <span>🎮</span>
-                {t("Sell Account", "اعرض حسابك")}
-                <ArrowUpRight className="w-3 h-3 md:w-4 md:h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                {/* Shadow layer */}
+                <div className="absolute inset-0 bg-[var(--c-lime)] translate-x-1.5 translate-y-1.5 md:translate-x-2 md:translate-y-2 border-2 md:border-4 border-black group-hover:translate-x-0 group-hover:translate-y-0 transition-transform duration-200" />
+                {/* Main button */}
+                <div className="relative flex items-center justify-center gap-2 bg-black text-[var(--c-lime)] border-2 md:border-4 border-black px-3 py-2 md:px-5 md:py-2.5 group-hover:-translate-y-px group-hover:-translate-x-px transition-transform duration-200">
+                  {/* Shimmer sweep */}
+                  <div className="absolute inset-0 -skew-x-12 bg-gradient-to-r from-transparent via-[var(--c-lime)]/10 to-transparent translate-x-[-200%] group-hover:translate-x-[200%] transition-transform duration-700 ease-in-out" />
+                  {/* Pulsing live dot */}
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--c-lime)] opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--c-lime)]" />
+                  </span>
+                  <span className="text-[10px] md:text-xs font-black uppercase tracking-wider whitespace-nowrap leading-none">
+                    {t("Sell Account", "اعرض حسابك")}
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform duration-200" />
+                </div>
               </Link>
             </div>
           </div>
 
-          {/* Compact Games Grid */}
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-6 relative">
-            {filtered.map((g, i) => (
-              <Link 
-                key={i} 
-                to={`/game/${slugify(g.name)}`}
-                className="game-card group relative aspect-square overflow-hidden rounded-2xl md:rounded-3xl shadow-[4px_4px_0px_#000] hover:shadow-[8px_8px_0px_var(--c-purple)] hover:-translate-y-1 transition-all duration-300 bg-white"
-                style={{ opacity: 0, transform: 'translateY(20px)' }}
-              >
-                {/* Full Image */}
-                <img 
-                  src={g.image} 
-                  alt={g.name} 
-                  loading="lazy"
-                  className="absolute inset-0 w-full h-full object-cover group-hover:brightness-110 transition-all duration-300 z-0"
-                />
-
-                {/* Scanline Effect */}
-                <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] bg-[length:100%_4px,3px_100%] pointer-events-none z-10 opacity-20 group-hover:opacity-40 transition-opacity" />
-
-                {/* Hover Darkening Overlay */}
-                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-all duration-300 z-10" />
-
-                {/* Discount Badge */}
-                {g.discount != null && g.discount > 0 && (
-                  <div className="absolute top-1 left-1 md:top-3 md:left-3 bg-red-600 text-white text-[10px] md:text-xs font-bold px-1.5 py-0.5 md:px-2 md:py-1 rounded-sm md:rounded-md shadow-[2px_2px_0px_#000] z-20 transition-transform border md:border-2 border-black">
-                    -{g.discount}%
-                  </div>
-                )}
-
-                {/* Favorite Toggle (Overlayed) */}
-                <button
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    toggleFavorite(g.name);
-                  }}
-                  className="absolute top-2 right-2 md:top-3 md:right-3 z-20 w-8 h-8 md:w-10 md:h-10 bg-white/90 border-2 md:border-4 border-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all transform translate-x-4 group-hover:translate-x-0 hover:bg-[var(--c-lime)] shadow-[2px_2px_0px_#000] rounded-full"
+          {/* Sections Rendering */}
+          <div className="flex flex-col gap-12 md:gap-20 relative">
+            {/* Games Section (Always Visible) */}
+            <div className="section-container animate-in fade-in slide-in-from-bottom-4 duration-700">
+              <div className={`flex items-center gap-3 md:gap-4 mb-6 md:mb-10 border-b-8 border-black pb-4 ${lang === 'ar' ? 'flex-row-reverse text-right' : ''}`}>
+                <div className="w-12 h-12 md:w-16 md:h-16 bg-black flex items-center justify-center border-4 border-black shadow-[6px_6px_0px_var(--c-orange)] -rotate-3 hover:rotate-3 transition-transform">
+                  <Gamepad2 className="w-6 h-6 md:w-8 md:h-8 text-[var(--c-orange)]" />
+                </div>
+                <h2 className="text-3xl md:text-5xl font-black uppercase tracking-tight">
+                  {lang === 'ar' ? gamesSection.titleAr : gamesSection.titleEn}
+                </h2>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-6 relative">
+                {/* Permanent Gem Store Card */}
+                <Link 
+                  to="/buy-gems"
+                  className="game-card group relative aspect-square overflow-hidden rounded-2xl md:rounded-3xl shadow-[4px_4px_0px_#000] hover:shadow-[8px_8px_0px_#b084ff] hover:-translate-y-2 transition-all duration-500 bg-[#121016] flex flex-col items-center justify-center border-2 md:border-4 border-black"
+                  style={{ opacity: 0, transform: 'translateY(20px)' }}
                 >
-                  <Heart
-                    className={`w-4 h-4 md:w-5 md:h-5 ${favorites.includes(g.name) ? "fill-red-500 text-red-500" : "text-black"}`}
-                  />
-                </button>
-              </Link>
-            ))}
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-20%,#b084ff_0%,transparent_60%)] opacity-40 group-hover:opacity-70 transition-opacity" />
+                  <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-20" />
+                  
+                  <div className="relative z-10 flex flex-col items-center gap-1 md:gap-3 text-center p-1 md:p-2 w-full">
+                    <div className="relative">
+                      <div className="absolute inset-0 bg-[#b084ff] blur-xl opacity-0 group-hover:opacity-40 transition-opacity" />
+                      <div className="w-10 h-10 sm:w-14 sm:h-14 md:w-20 md:h-20 bg-black rounded-xl md:rounded-2xl flex items-center justify-center border-2 md:border-4 border-[#b084ff] shadow-[2px_2px_0px_#b084ff] md:shadow-[4px_4px_0px_#b084ff] group-hover:rotate-6 group-hover:scale-110 transition-all">
+                        <GemIcon size={20} className="sm:hidden text-[#b084ff] drop-shadow-[0_0_10px_#b084ff]" />
+                        <GemIcon size={40} className="hidden sm:block text-[#b084ff] drop-shadow-[0_0_10px_#b084ff]" />
+                      </div>
+                    </div>
+                    
+                    <div className="space-y-0.5 md:space-y-1">
+                      <span className="block text-[9px] sm:text-[11px] md:text-sm font-black uppercase text-white tracking-tighter leading-none group-hover:text-[#b084ff] transition-colors px-1">
+                        {t("GEM STORE", "متجر الجواهر")}
+                      </span>
+                      <div className="inline-block bg-[#b084ff] text-black px-1 md:px-2 py-0.5 text-[7px] md:text-[10px] font-black uppercase rounded-sm">
+                        {t("PRO RECHARGE", "شحن بريميوم")}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="absolute -bottom-2 -right-2 opacity-10 group-hover:opacity-30 transition-opacity">
+                    <GemIcon size={60} className="sm:size-[80px] text-white" />
+                  </div>
+                  
+                  <div className="absolute top-1 right-1 md:top-2 md:right-2 flex gap-0.5 md:gap-1">
+                    <div className="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-[#b084ff] animate-ping" />
+                    <Sparkles className="w-3 h-3 md:w-4 md:h-4 text-white animate-pulse" />
+                  </div>
+                </Link>
+
+                {gamesSection.data.map((g, i) => {
+                  const slug = slugify(g.name);
+                  // Only show monthly discount on the specific game the user selected
+                  const isMonthly = isMonthlyConfirmed && (
+                    monthlySelectedGameId === g.id ||
+                    monthlySelectedGameId === slug
+                  );
+                  const totalDiscount = (g.discount || 0) + (isMonthly ? (monthlyDiscount || 0) : 0);
+
+                  return (
+                    <Link 
+                      key={i} 
+                      to={`/game/${slug}`}
+                      className="game-card group relative aspect-square overflow-hidden rounded-xl md:rounded-2xl transition-all duration-300 bg-white"
+                      style={{ opacity: 0, transform: 'translateY(20px)' }}
+                    >
+                      <img src={g.image} alt={g.name} loading="lazy" className="absolute inset-0 w-full h-full object-cover z-0" />
+                      
+                      {/* Discount Badge */}
+                      {totalDiscount > 0 && (
+                        <div className="absolute top-1 left-1 md:top-2 md:left-2 bg-red-600 text-white text-[10px] md:text-xs font-black px-1.5 py-0.5 md:px-2 md:py-1 rounded-sm shadow-md z-20 flex flex-col items-center">
+                          <span className="leading-none">-{totalDiscount}%</span>
+                          {isMonthly && <span className="text-[6px] md:text-[8px] uppercase tracking-tighter opacity-80">{t("SPECIAL DISCOUNT", "خصم متجر الشهري")}</span>}
+                        </div>
+                      )}
+
+                      {/* Favorite Toggle */}
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          toggleFavorite(g.name);
+                        }}
+                        className="absolute top-1 right-1 md:top-2 md:right-2 z-20 w-7 h-7 md:w-9 md:h-9 bg-white/80 border border-black/10 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:bg-white shadow-sm rounded-full"
+                      >
+                        <Heart className={`w-3.5 h-3.5 md:w-4.5 md:h-4.5 ${favorites.includes(g.name) ? "fill-red-500 text-red-500" : "text-black"}`} />
+                      </button>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Services Folder Component */}
+            <div className="section-container">
+               <div className="flex flex-col gap-6">
+                  {/* The Folder "Icon" Card — Refined & Sleeker */}
+                  <div 
+                    onClick={() => setShowServicesFolder(true)}
+                    className="relative w-full max-w-sm mx-auto cursor-pointer group transition-all duration-500"
+                  >
+                     <div className="absolute inset-0 bg-black translate-x-2 translate-y-2 border-2 border-black group-hover:translate-x-0 group-hover:translate-y-0 transition-transform" />
+                     <div className="relative border-4 border-black p-3 md:p-4 flex items-center justify-between transition-all bg-black text-white group-hover:bg-[var(--c-lime)] group-hover:text-black">
+                        <div className="flex items-center gap-3">
+                           <div className="w-10 h-10 md:w-14 md:h-14 flex items-center justify-center border-2 border-white/20 bg-white/10 group-hover:border-black group-hover:bg-black transition-all">
+                              <Package className="w-5 h-5 md:w-8 md:h-8 text-[var(--c-lime)] group-hover:animate-bounce" />
+                           </div>
+                           <div>
+                              <h2 className="text-sm md:text-xl font-black uppercase leading-none mb-1">{t("Browse Services", "تصفح الخدمات")}</h2>
+                              <p className="text-[7px] md:text-[9px] font-bold uppercase opacity-50 tracking-widest">
+                                 {allServices.length} {t("Special Items", "خدمة متاحة")}
+                              </p>
+                           </div>
+                        </div>
+                        <Plus className="w-5 h-5 md:w-6 md:h-6 rotate-0 group-hover:rotate-90 transition-transform" />
+                     </div>
+                  </div>
+               </div>
+            </div>
           </div>
+
+          {/* Services Folder Window (Modal) */}
+          {showServicesFolder && (
+            <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-300">
+               <div className="relative w-full max-w-4xl bg-[#fffbf0] border-8 border-black shadow-[20px_20px_0px_#000] flex flex-col max-h-[85vh] overflow-hidden">
+                  <div className="p-6 border-b-8 border-black bg-black text-white flex items-center justify-between">
+                     <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 bg-[var(--c-lime)] border-4 border-black flex items-center justify-center -rotate-6">
+                           <Package className="w-7 h-7 text-black" />
+                        </div>
+                        <h3 className="text-2xl font-black uppercase leading-none tracking-tighter">{t("Premium Services Folder", "مجلد الخدمات المميزة")}</h3>
+                     </div>
+                     <button onClick={() => setShowServicesFolder(false)} className="w-12 h-12 bg-white border-4 border-black flex items-center justify-center text-black hover:bg-[var(--c-orange)] transition-all shadow-[4px_4px_0px_#000]">
+                        <X className="w-6 h-6" />
+                     </button>
+                  </div>
+                  
+                  <div className="flex-1 overflow-y-auto p-6 md:p-10 space-y-10">
+                     {/* Increased Grid Size & Bold Text */}
+                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-6 md:gap-8">
+                        {allServices.map((g, i) => (
+                           <div key={i} className="flex flex-col items-center gap-3 group">
+                              <button 
+                                onClick={() => setActiveService(g)}
+                                className="relative w-full aspect-square overflow-hidden rounded-3xl border-4 border-black shadow-[6px_6px_0px_#000] group-hover:shadow-[10px_10px_0px_var(--c-orange)] group-hover:-translate-y-2 transition-all duration-300 bg-white p-0"
+                              >
+                                <img src={g.image} alt={g.name} className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-all duration-300" />
+                                <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors" />
+                              </button>
+                              <div className="bg-black px-3 py-1 rounded-full shadow-[2px_2px_0px_var(--c-lime)]">
+                                 <span className="text-[9px] md:text-[11px] font-black uppercase text-center leading-none text-white tracking-wider whitespace-nowrap">
+                                    {g.name}
+                                 </span>
+                              </div>
+                           </div>
+                        ))}
+                     </div>
+
+                     <div className="bg-black p-8 border-8 border-black shadow-[12px_12px_0px_var(--c-lime)] text-center flex flex-col items-center gap-4">
+                        <h4 className="text-xl md:text-3xl font-black uppercase text-white">{t("Need Custom Support?", "هل تحتاج لدعم خاص؟")}</h4>
+                        <button 
+                          onClick={() => window.open(`https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(t("Hello, I want to inquire about your special services.", "مرحباً، أريد الاستفسار عن خدماتكم المميزة."))}`, "_blank")}
+                          className="bg-[var(--c-lime)] text-black px-8 py-3 border-4 border-black font-black uppercase text-sm shadow-[4px_4px_0px_white] hover:translate-y-[-2px] transition-all flex items-center gap-2"
+                        >
+                          <MessageCircle className="w-5 h-5" />
+                          {t("Contact via WhatsApp", "تواصل عبر الواتساب")}
+                        </button>
+                     </div>
+                  </div>
+               </div>
+            </div>
+          )}
+
+          {/* Service Choice Modal */}
+          {activeService && (
+            <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in zoom-in duration-200">
+               <div className="relative w-full max-w-sm bg-white border-8 border-black shadow-[15px_15px_0px_#000] p-8">
+                  <button onClick={() => setActiveService(null)} className="absolute -top-6 -right-6 w-12 h-12 bg-white border-4 border-black flex items-center justify-center hover:bg-black hover:text-white transition-all shadow-[4px_4px_0px_#000]"><X className="w-6 h-6" /></button>
+                  
+                  <div className="flex flex-col items-center gap-6 text-center">
+                     <div className="w-24 h-24 rounded-full border-4 border-black overflow-hidden shadow-[6px_6px_0px_var(--c-purple)]">
+                        <img src={activeService.image} alt={activeService.name} className="w-full h-full object-cover" />
+                     </div>
+                     <div>
+                        <h4 className="text-2xl font-black uppercase leading-tight mb-1">{activeService.name}</h4>
+                        <p className="text-[10px] font-black uppercase text-black/40 tracking-widest">{activeService.sectionTitle}</p>
+                     </div>
+
+                     <div className="w-full space-y-4">
+                        <button 
+                          onClick={() => {
+                            if (!isLoggedIn) { alert(lang === 'ar' ? 'يرجى تسجيل الدخول أولاً' : 'Please login first'); return; }
+                            const orderId = addOrder({
+                                userId: userData.id || userData.name,
+                                userName: userData.name,
+                                userContact: userData.contact,
+                                gameId: activeService.name,
+                                gameName: activeService.name,
+                                packageName: "Direct Inquiry",
+                                packagePrice: 0,
+                                quantity: 1,
+                                totalPrice: 0,
+                                fields: { inquiry: "Started from folder window" },
+                                paymentMethod: "Service Inquiry",
+                                senderInfo: "N/A",
+                                type: 'service'
+                            });
+                            setTimeout(() => {
+                                addChatMessage(orderId, 'admin', lang === 'ar' ? `مرحباً! كيف يمكننا مساعدتك في ${activeService.name}؟` : `Hello! How can we help you with ${activeService.name}?`, 'quick_reply', {}, [
+                                  lang === 'ar' ? "تخطي الأسئلة" : "Skip Questions",
+                                  lang === 'ar' ? "تواصل واتساب" : "Contact WhatsApp"
+                                ]);
+                            }, 500);
+                            setActiveChatOrderId(orderId);
+                            setActiveService(null);
+                            setShowServicesFolder(false);
+                          }}
+                          className="w-full bg-black text-white py-4 border-4 border-black font-black uppercase text-sm shadow-[6px_6px_0px_var(--c-purple)] hover:translate-y-[-2px] hover:shadow-[10px_10px_0px_var(--c-purple)] transition-all flex items-center justify-center gap-3"
+                        >
+                           <MessageSquare className="w-6 h-6 text-[var(--c-lime)]" />
+                           {t("Chat with Admin", "تحدث مع المسؤول")}
+                        </button>
+
+                        <button 
+                          onClick={() => {
+                            window.open(`https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(t("Hello, I am interested in " + activeService.name, "مرحباً، أنا مهتم بخدمة " + activeService.name))}`, "_blank");
+                            setActiveService(null);
+                          }}
+                          className="w-full bg-[#25D366] text-black py-4 border-4 border-black font-black uppercase text-sm shadow-[6px_6px_0px_#000] hover:translate-y-[-2px] hover:shadow-[10px_10px_0px_#000] transition-all flex items-center justify-center gap-3"
+                        >
+                           <MessageCircle className="w-6 h-6" />
+                           {t("Direct WhatsApp", "واتساب مباشر")}
+                        </button>
+                     </div>
+                  </div>
+               </div>
+            </div>
+          )}
+
+          {/* Active Chat Modal (Overlay on current page) */}
+          {activeChatOrderId && (
+            <UserOrderChatModal 
+              orderId={activeChatOrderId} 
+              onClose={() => setActiveChatOrderId(null)} 
+            />
+          )}
 
           {filtered.length === 0 && (
             <div className="text-center py-20">
@@ -325,10 +560,15 @@ export default function GamesPage() {
         </div>
       </div>
 
+
+
+
       {/* Scroll to Top Button */}
       <button
         onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-        className="fixed bottom-6 left-6 z-50 w-12 h-12 bg-white border-4 border-black flex items-center justify-center rounded-full shadow-[4px_4px_0px_#000] hover:-translate-y-1 hover:shadow-[6px_6px_0px_var(--c-lime)] transition-all"
+        className={`fixed bottom-6 ${lang === 'ar' ? 'left-6' : 'right-6'} z-[120] w-12 h-12 bg-white border-4 border-black flex items-center justify-center rounded-full shadow-[3px_3px_0px_#000] hover:bg-black hover:text-[var(--c-lime)] hover:shadow-[4px_4px_0px_var(--c-lime)] transition-all transform ${
+          showScrollTop ? "translate-y-0 opacity-100" : "translate-y-10 opacity-0 pointer-events-none"
+        }`}
         style={{ direction: 'ltr' }}
       >
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-chevron-up"><path d="m18 15-6-6-6 6"/></svg>

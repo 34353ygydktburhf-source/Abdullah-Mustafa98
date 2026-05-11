@@ -5,29 +5,38 @@ export type MonthlyStoreStatus = 'idle' | 'spinning' | 'confirmed' | 'burned';
 
 interface MonthlyStoreContextType {
   isOpen: boolean;
+  isEventActive: boolean;
   status: MonthlyStoreStatus;
   discount: number | null;
   activeGames: string[];
-  timeLeft: number; // Seconds
+  selectedGameId: string | null;
+  timeLeft: number;
   probabilities: {
-    common: number; // 5-20%
-    medium: number; // 20-50%
-    rare: number;   // 50-85%
+    common: number;
+    medium: number;
+    rare: number;
   };
   openStore: () => void;
   closeStore: () => void;
   spin: () => void;
   confirmDiscount: () => void;
+  selectGame: (gameId: string) => void;
   burnChance: () => void;
   setProbabilityConfig: (config: any) => void;
+  setEventActive: (active: boolean) => void;
+  resetEvent: () => void;
+  setActiveGames: (games: string[]) => void;
+  setTimeLeft: (time: number) => void;
 }
 
 const MonthlyStoreContext = createContext<MonthlyStoreContextType | undefined>(undefined);
 
 export function MonthlyStoreProvider({ children }: { children: ReactNode }) {
+  const [isEventActive, setIsEventActive] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [status, setStatus] = useState<MonthlyStoreStatus>('idle');
   const [discount, setDiscount] = useState<number | null>(null);
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [activeGames, setActiveGames] = useState<string[]>(["pubg-mobile", "free-fire", "e-football"]);
   const [timeLeft, setTimeLeft] = useState(3 * 24 * 60 * 60); // 3 days default
   const [probabilities, setProbabilities] = useState({
@@ -46,6 +55,11 @@ export function MonthlyStoreProvider({ children }: { children: ReactNode }) {
         const parsed = JSON.parse(saved);
         setStatus(parsed.status || 'idle');
         setDiscount(parsed.discount || null);
+        setSelectedGameId(parsed.selectedGameId || null);
+        setIsEventActive(parsed.isEventActive !== undefined ? parsed.isEventActive : true);
+        if (parsed.activeGames) setActiveGames(parsed.activeGames);
+        if (parsed.timeLeft) setTimeLeft(parsed.timeLeft);
+        if (parsed.probabilities) setProbabilities(parsed.probabilities);
       } catch (e) {
         console.error("Failed to parse monthly store state", e);
       }
@@ -53,19 +67,28 @@ export function MonthlyStoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("al-lord-monthly-store-state", JSON.stringify({ status, discount }));
-  }, [status, discount]);
+    localStorage.setItem("al-lord-monthly-store-state", JSON.stringify({ 
+      status, discount, selectedGameId, isEventActive, activeGames, timeLeft, probabilities 
+    }));
+  }, [status, discount, selectedGameId, isEventActive, activeGames, timeLeft, probabilities]);
 
   // Timer logic
   useEffect(() => {
-    if (isOpen && timeLeft > 0) {
-      const timer = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
+    if (isEventActive && timeLeft > 0) {
+      const timer = setInterval(() => setTimeLeft(prev => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setIsEventActive(false);
+          return 0;
+        }
+        return prev - 1;
+      }), 1000);
       return () => clearInterval(timer);
     }
-  }, [isOpen, timeLeft]);
+  }, [isEventActive, timeLeft]);
 
   const spin = () => {
-    if (status !== 'idle') return;
+    if (!isEventActive || status !== 'idle') return;
     setStatus('spinning');
     
     // The actual selection logic
@@ -85,7 +108,13 @@ export function MonthlyStoreProvider({ children }: { children: ReactNode }) {
 
   const confirmDiscount = () => {
     setStatus('confirmed');
-    addNotification("الخصم تفعيل!", `لقد حصلت على خصم ${discount}%`, "success");
+    addNotification("تم تفعيل الخصم!", `لقد حصلت على خصم ${discount}%! اختر اللعبة التي ترغب في تطبيق الخصم عليها الآن.`, "success");
+  };
+
+  const selectGame = (gameId: string) => {
+    if (status !== 'confirmed' || selectedGameId) return;
+    setSelectedGameId(gameId);
+    addNotification("تم اختيار اللعبة!", "تم تثبيت الخصم على هذه اللعبة بنجاح.", "success");
   };
 
   const burnChance = () => {
@@ -94,7 +123,20 @@ export function MonthlyStoreProvider({ children }: { children: ReactNode }) {
     addNotification("فرصة ضائعة", "لقد خسرت فرصتك في المتجر الشهري لهذا الشهر.", "error");
   };
 
+  const resetEvent = () => {
+    setStatus('idle');
+    setDiscount(null);
+    setSelectedGameId(null);
+    setTimeLeft(3 * 24 * 60 * 60);
+    setIsEventActive(true);
+    addNotification("إعادة تعيين", "تمت إعادة تعيين حالة المتجر الشهري.", "info");
+  };
+
   const openStore = () => {
+    if (!isEventActive) {
+      addNotification("تنبيه", "المتجر الشهري غير نشط حالياً.", "warning");
+      return;
+    }
     if (status === 'burned') {
       addNotification("تنبيه", "لقد تم حرق فرصتك لهذا الشهر.", "warning");
       return;
@@ -108,8 +150,9 @@ export function MonthlyStoreProvider({ children }: { children: ReactNode }) {
 
   return (
     <MonthlyStoreContext.Provider value={{ 
-      isOpen, status, discount, activeGames, timeLeft, probabilities,
-      openStore, closeStore, spin, confirmDiscount, burnChance, setProbabilityConfig
+      isOpen, status, discount, selectedGameId, activeGames, timeLeft, probabilities,
+      openStore, closeStore, spin, confirmDiscount, selectGame, burnChance, setProbabilityConfig,
+      isEventActive, setEventActive: setIsEventActive, resetEvent, setActiveGames, setTimeLeft
     }}>
       {children}
     </MonthlyStoreContext.Provider>

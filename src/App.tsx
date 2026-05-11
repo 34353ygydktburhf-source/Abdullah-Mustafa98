@@ -19,7 +19,6 @@ import { NotificationProvider } from "@/components/ControlledChaos/NotificationC
 import { ComplaintProvider } from "@/components/ControlledChaos/ComplaintContext";
 import { GamesProvider } from "@/components/ControlledChaos/GamesContext";
 import { SettingsProvider } from "@/components/ControlledChaos/SettingsContext";
-import { CouponProvider } from "@/components/ControlledChaos/CouponContext";
 import { WalletProvider } from "@/components/ControlledChaos/WalletContext";
 import CommunityPage from "./pages/CommunityPage";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -66,6 +65,8 @@ const queryClient = new QueryClient();
 
 import { OnboardingTutorial } from "@/components/ControlledChaos/OnboardingTutorial";
 
+import { CouponProvider } from "@/components/ControlledChaos/CouponContext";
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -74,10 +75,10 @@ const App = () => (
       <LangProvider>
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <SettingsProvider>
-        <CouponProvider>
         <GamesProvider>
           <NotificationProvider>
             <LoginProvider>
+              <CouponProvider>
               <WalletProvider>
                 <CommunityProvider>
                   <ComplaintProvider>
@@ -111,10 +112,10 @@ const App = () => (
                 </ComplaintProvider>
               </CommunityProvider>
               </WalletProvider>
+              </CouponProvider>
             </LoginProvider>
           </NotificationProvider>
         </GamesProvider>
-        </CouponProvider>
         </SettingsProvider>
         </BrowserRouter>
       </LangProvider>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 
 export type UserRating = "VIP" | "NORMAL" | "WARNING" | "BANNED";
 
@@ -31,6 +31,7 @@ interface AdminFinanceContextType {
   removeExpense: (id: string) => void;
   updateUserRating: (id: string, rating: UserRating) => void;
   deleteUser: (id: string) => void;
+  addCrmUser: (user: CRMUser) => void;
 }
 
 const MOCK_USERS: CRMUser[] = [
@@ -54,9 +55,23 @@ const MOCK_EXPENSES: StoreExpense[] = [
 const AdminFinanceContext = createContext<AdminFinanceContextType | undefined>(undefined);
 
 export function AdminFinanceProvider({ children }: { children: ReactNode }) {
-  const [crmUsers, setCrmUsers] = useState<CRMUser[]>(MOCK_USERS);
+  const [crmUsers, setCrmUsers] = useState<CRMUser[]>(() => {
+    const saved = localStorage.getItem("al_lord_crm_users");
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) { return MOCK_USERS; }
+    }
+    return MOCK_USERS;
+  });
   const [expenses, setExpenses] = useState<StoreExpense[]>(MOCK_EXPENSES);
   const totalIncome = 125000; // Mock static income for the dashboard
+
+  useEffect(() => {
+    localStorage.setItem("al_lord_crm_users", JSON.stringify(crmUsers));
+  }, [crmUsers]);
+
+  const addCrmUser = (user: CRMUser) => {
+    setCrmUsers(prev => [user, ...prev]);
+  };
 
   const addExpense = (expense: Omit<StoreExpense, "id">) => {
     setExpenses([...expenses, { ...expense, id: Math.random().toString(36).substr(2, 9) }]);
@@ -82,7 +97,8 @@ export function AdminFinanceProvider({ children }: { children: ReactNode }) {
       addExpense,
       removeExpense,
       updateUserRating,
-      deleteUser
+      deleteUser,
+      addCrmUser
     }}>
       {children}
     </AdminFinanceContext.Provider>
